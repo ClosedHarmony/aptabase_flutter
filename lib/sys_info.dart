@@ -1,5 +1,6 @@
 import "package:device_info_plus/device_info_plus.dart";
 import "package:flutter/foundation.dart";
+import "package:flutter/services.dart";
 import "package:package_info_plus/package_info_plus.dart";
 import "package:universal_io/io.dart";
 
@@ -24,15 +25,20 @@ class SystemInfo {
   static const String _kIPhoneOsName = "iOS";
   static const String _kMacOsName = "macOS";
   static const String _kWindowsOsName = "Windows";
+  static const String _kOhosChannel = "aptabase_flutter/ohos_system_info";
 
   static const String _kUnknownOsVersion = "";
   static const String _kIpadModelString = "ipad";
 
   /// Returns the system information for the current device.
   static Future<SystemInfo> get() async {
+    if (Platform.operatingSystem == "ohos") {
+      return _getOhosInfo();
+    }
+
     final osInfo = await _getOsInfo();
 
-    final packageInfo = await PackageInfo.fromPlatform();
+    final packageInfo = await _getPackageInfo();
 
     final osVersion = osInfo.version.length > 100
         ? osInfo.version.substring(0, 100)
@@ -118,6 +124,52 @@ class SystemInfo {
     return (
       name: Platform.operatingSystem,
       version: Platform.operatingSystemVersion,
+    );
+  }
+
+  static Future<Map<String, String>> _getOhosSystemInfo() async {
+    final result =
+        await const MethodChannel(_kOhosChannel).invokeMethod<Object?>(
+      "getSystemInfo",
+    );
+    if (result is! Map) {
+      throw StateError("OpenHarmony system info response is invalid");
+    }
+
+    return result.map(
+      (key, value) => MapEntry(key.toString(), value?.toString() ?? ""),
+    );
+  }
+
+  static Future<({String version, String buildNumber})>
+      _getPackageInfo() async {
+    final info = await PackageInfo.fromPlatform();
+    return (version: info.version, buildNumber: info.buildNumber);
+  }
+
+  static Future<SystemInfo> _getOhosInfo() async {
+    final info = await _getOhosSystemInfo();
+    final osVersion = info["osVersion"] ?? "";
+
+    return SystemInfo._(
+      osName: info["osName"] ?? "OpenHarmony",
+      osVersion:
+          osVersion.length > 100 ? osVersion.substring(0, 100) : osVersion,
+      locale: info["locale"] ?? Platform.localeName,
+      buildNumber: info["buildNumber"] ?? "",
+      appVersion: info["appVersion"] ?? "",
+    );
+  }
+
+  @visibleForTesting
+  static Future<SystemInfo> getOhosInfoForTesting() async {
+    final info = await _getOhosSystemInfo();
+    return SystemInfo._(
+      osName: info["osName"] ?? "OpenHarmony",
+      osVersion: info["osVersion"] ?? "",
+      locale: info["locale"] ?? "",
+      buildNumber: info["buildNumber"] ?? "",
+      appVersion: info["appVersion"] ?? "",
     );
   }
 

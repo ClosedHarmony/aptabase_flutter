@@ -9,9 +9,9 @@ Instrument your app with Aptabase, an Open Source, Privacy-First, and Simple Ana
 
 ## Platform Support
 
-| Android | iOS | MacOS | Web | Linux | Windows |
-| :-----: | :-: | :---: | :-: | :---: | :-----: |
-|   ✔️    | ✔️  |  ✔️   | ✔️  |  ✔️   |   ✔️    |
+| Android | iOS | MacOS | Web | Linux | Windows | OpenHarmony |
+| :-----: | :-: | :---: | :-: | :---: | :-----: | :---------: |
+|   ✔️    | ✔️  |  ✔️   | ✔️  |  ✔️   |   ✔️    |     ✔️      |
 
 ## Install
 
@@ -28,6 +28,28 @@ If you're targeting Android, you'll need to add the following permissions to you
 ```xml
 <uses-permission android:name="android.permission.INTERNET" />
 ```
+
+## OpenHarmony setup
+
+This fork includes an OpenHarmony plugin module at `ohos/`. Add the fork as the
+`aptabase_flutter` dependency in the OpenHarmony Flutter application, then run
+the Flutter OpenHarmony plugin generation step used by that application. The
+generated `GeneratedPluginRegistrant.ets` must contain `AptabaseFlutterPlugin`
+and the application must include the module's generated HAR dependency.
+
+The plugin reads the public OpenHarmony device version, bundle version, build
+number, application label, package name, and system locale through the standard
+Flutter method-channel registration. It does not request or transmit UDID,
+serial number, or other privileged identifiers. HTTPS ingestion, local event
+queueing, batching, retries, and the Aptabase `/api/v0/events` protocol remain
+the shared Dart implementation.
+
+OpenHarmony builds need an OpenHarmony Flutter engine and compatible OHOS
+implementations of `shared_preferences`, `device_info_plus`, and
+`package_info_plus` in the consuming application. Aptabase uses its own
+metadata channel, so its event protocol does not depend on those optional
+metadata implementations. The OHOS module is compiled by the OpenHarmony
+toolchain and cannot be validated by the regular Android/iOS Flutter runners.
 
 ## Usage
 

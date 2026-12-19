@@ -1,0 +1,10 @@
+{
+  "name": "aptabase_flutter",
+  "version": "0.5.0",
+  "description": "OpenHarmony implementation for aptabase_flutter",
+  "main": "index.ets",
+  "license": "MIT",
+  "dependencies": {
+    "@ohos/flutter_ohos": "file:./har/flutter.har"
+  }
+}

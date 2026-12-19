@@ -1,0 +1,10 @@
+{
+  "module": {
+    "name": "aptabase_flutter",
+    "type": "har",
+    "deviceTypes": [
+      "default",
+      "tablet"
+    ]
+  }
+}
