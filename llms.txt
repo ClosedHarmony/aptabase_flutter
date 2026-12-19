@@ -100,11 +100,13 @@ await Aptabase.init(
 
 ## Platform Notes
 
-- Supported platforms: Android, iOS, macOS, Web, Linux, Windows
+- Supported platforms: Android, iOS, macOS, Web, Linux, Windows, OpenHarmony
 - Sessions auto-rotate after 1 hour of inactivity
 - Events are queued locally and sent in batches for reliability
 - The SDK automatically collects OS name, OS version, locale, app version, and build number
 - Debug mode is auto-detected via `kDebugMode`
+- OpenHarmony uses the package's native metadata channel and supports the same
+  self-hosted `A-SH-*` event endpoint as the other native platforms.
 - When submitting to the Apple App Store, see the [App Privacy guide](https://aptabase.com/docs/apple-app-privacy)
 
 ## Cross-Discovery

@@ -275,7 +275,13 @@ class Aptabase {
       }
     }
 
-    return Uri.parse("$baseUrl/api/v0/events");
+    final normalizedBaseUrl = baseUrl!.replaceFirst(RegExp(r"/+$"), "");
+    return Uri.parse("$normalizedBaseUrl/api/v0/events");
+  }
+
+  @visibleForTesting
+  static Uri? getApiUrlForTesting(String region, InitOptions opts) {
+    return _getApiUrl(region, opts);
   }
 
   /// Returns a new session id.
