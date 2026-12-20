@@ -6,4 +6,6 @@ abstract class StorageManager {
   Future<void> addEvent(String key, String event);
 
   Future<void> deleteEvents(Set<String> keys);
+
+  Future<void> clear() async {}
 }

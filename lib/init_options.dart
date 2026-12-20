@@ -1,5 +1,5 @@
 const _kDefaultTickDuration = Duration(seconds: 30);
-const _kMaxBatchLength = 25;
+const _kMaxBatchLength = 50;
 
 /// Additional options for initializing the Aptabase SDK.
 class InitOptions {

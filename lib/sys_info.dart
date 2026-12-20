@@ -143,8 +143,12 @@ class SystemInfo {
 
   static Future<({String version, String buildNumber})>
       _getPackageInfo() async {
-    final info = await PackageInfo.fromPlatform();
-    return (version: info.version, buildNumber: info.buildNumber);
+    try {
+      final info = await PackageInfo.fromPlatform();
+      return (version: info.version, buildNumber: info.buildNumber);
+    } catch (_) {
+      return (version: "", buildNumber: "");
+    }
   }
 
   static Future<SystemInfo> _getOhosInfo() async {

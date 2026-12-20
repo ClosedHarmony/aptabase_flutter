@@ -3,12 +3,19 @@ import "package:shared_preferences/shared_preferences.dart";
 
 class StorageManagerSharedPrefs extends StorageManager {
   static const _eventKeyPrefix = "aptabase_";
-
+  
   final _events = <String, String>{};
+  final SharedPreferences? _preferences;
+
+  StorageManagerSharedPrefs([this._preferences]);
+
+  Future<SharedPreferences> _getPreferences() async {
+    return _preferences ?? SharedPreferences.getInstance();
+  }
 
   @override
   Future<void> init() async {
-    final sharedPrefs = await SharedPreferences.getInstance();
+    final sharedPrefs = await _getPreferences();
     final keys = sharedPrefs.getKeys();
     for (final key in keys) {
       if (!key.startsWith(_eventKeyPrefix)) continue;
@@ -24,7 +31,7 @@ class StorageManagerSharedPrefs extends StorageManager {
   Future<void> addEvent(String key, String event) async {
     _events[key] = event;
 
-    final sharedPrefs = await SharedPreferences.getInstance();
+    final sharedPrefs = await _getPreferences();
     await sharedPrefs.setString(key, event);
   }
 
@@ -32,7 +39,7 @@ class StorageManagerSharedPrefs extends StorageManager {
   Future<void> deleteEvents(Set<String> keys) async {
     _events.removeWhere((k, _) => keys.contains(k));
 
-    final sharedPrefs = await SharedPreferences.getInstance();
+    final sharedPrefs = await _getPreferences();
     for (final key in keys) {
       await sharedPrefs.remove(key);
     }
@@ -41,5 +48,15 @@ class StorageManagerSharedPrefs extends StorageManager {
   @override
   Future<Iterable<MapEntry<String, String>>> getItems(int length) async {
     return _events.entries.take(length);
+  }
+
+  @override
+  Future<void> clear() async {
+    final sharedPrefs = await _getPreferences();
+    final keys = _events.keys.toList(growable: false);
+    _events.clear();
+    for (final key in keys) {
+      await sharedPrefs.remove(key);
+    }
   }
 }
