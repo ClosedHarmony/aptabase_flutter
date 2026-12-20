@@ -1,17 +1,5 @@
 {
-  "app": {
-    "signingConfigs": [],
-    "products": [{
-      "name": "default",
-      "signingConfig": "default",
-      "compatibleSdkVersion": "5.1.0(18)",
-      "runtimeOS": "HarmonyOS"
-    }],
-    "buildModeSet": [{"name": "debug"}, {"name": "profile"}, {"name": "release"}]
-  },
-  "modules": [{
-    "name": "aptabase_flutter",
-    "srcPath": "./module",
-    "targets": [{"name": "default", "applyToProducts": ["default"]}]
-  }]
+  "apiType": "stageMode",
+  "buildOption": {},
+  "targets": [{"name": "default", "runtimeOS": "HarmonyOS"}]
 }
