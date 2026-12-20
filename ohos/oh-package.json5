@@ -6,5 +6,6 @@
   "license": "MIT",
   "dependencies": {
     "@ohos/flutter_ohos": "file:./har/flutter.har"
-  }
+  },
+  "modelVersion": "5.1.0"
 }
