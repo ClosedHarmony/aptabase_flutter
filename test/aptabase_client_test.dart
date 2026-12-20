@@ -64,8 +64,11 @@ void main() {
 
     expect(client.request?.url.path, "/api/v0/events");
     expect(client.request?.headers["App-Key"], "A-SH-1234567890");
-    final event = (jsonDecode(client.body!) as List<dynamic>).single
-        as Map<String, dynamic>;
+    final events = (jsonDecode(client.body!) as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    expect(events, hasLength(2));
+    expect(events.first["eventName"], "session_start");
+    final event = events.last;
     expect((event["systemProps"] as Map)["installationId"], isNotEmpty);
     expect(event["sessionId"], isNotEmpty);
     expect(event["eventName"], "friend_link_opened");

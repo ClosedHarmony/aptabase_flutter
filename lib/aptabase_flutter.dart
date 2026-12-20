@@ -45,6 +45,7 @@ class Aptabase {
   static late final Uri? _apiUrl;
   static var _sessionId = _newSessionId();
   static var _lastTouchTs = DateTime.now().toUtc();
+  static String? _trackedSessionId;
   static Timer? _timer;
   static var _isTimerRunning = false;
   static var _enabled = true;
@@ -244,19 +245,33 @@ class Aptabase {
       return;
     }
 
+    final sessionId = _evalSessionId();
+    final systemProps = await _systemProps();
+    if (_trackedSessionId != sessionId) {
+      final sessionStartTime = DateTime.now().toUtc();
+      await _storage.addEvent(
+        "aptabase_${sessionStartTime.microsecondsSinceEpoch}_session_start",
+        json.encode({
+          "timestamp": sessionStartTime.toIso8601String(),
+          "sessionId": sessionId,
+          "eventName": "session_start",
+          "systemProps": systemProps,
+          "props": _redactProps(null),
+        }),
+      );
+      _trackedSessionId = sessionId;
+    }
     final time = DateTime.now().toUtc();
-
-    final body = json.encode({
-      "timestamp": time.toIso8601String(),
-      "sessionId": _evalSessionId(),
-      "eventName": normalizedName,
-      "systemProps": await _systemProps(),
-      "props": _redactProps(props),
-    });
-
-    final key = "aptabase_${time.microsecondsSinceEpoch}_$normalizedName";
-
-    await _storage.addEvent(key, body);
+    await _storage.addEvent(
+      "aptabase_${time.microsecondsSinceEpoch}_$normalizedName",
+      json.encode({
+        "timestamp": time.toIso8601String(),
+        "sessionId": sessionId,
+        "eventName": normalizedName,
+        "systemProps": systemProps,
+        "props": _redactProps(props),
+      }),
+    );
     await _tick("trackEvent");
   }
 
@@ -269,15 +284,15 @@ class Aptabase {
         return _SendResult.disabled;
       }
 
-       final response = await _http.post(
-         apiUrl,
-         headers: {
-           "App-Key": _appKey,
-           "Content-Type": "application/json; charset=UTF-8",
-           if (!kIsWeb) "User-Agent": _sdkVersion,
-         },
-         body: jsonEncode(events.map(jsonDecode).toList(growable: false)),
-       );
+      final response = await _http.post(
+        apiUrl,
+        headers: {
+          "App-Key": _appKey,
+          "Content-Type": "application/json; charset=UTF-8",
+          if (!kIsWeb) "User-Agent": _sdkVersion,
+        },
+        body: jsonEncode(events.map(jsonDecode).toList(growable: false)),
+      );
 
       _logDebug("Sending ${events.length} events");
 
@@ -311,8 +326,8 @@ class Aptabase {
     _retryAttempts += 1;
     final exponent = _retryAttempts.clamp(0, 8).toInt();
     _nextRetryAt = DateTime.now().toUtc().add(
-      Duration(seconds: (1 << exponent).clamp(1, 256)),
-    );
+          Duration(seconds: (1 << exponent).clamp(1, 256)),
+        );
   }
 
   static Map<String, dynamic> _redactProps(Map<String, dynamic>? props) {
@@ -328,7 +343,8 @@ class Aptabase {
       }
       final value = entry.value;
       if (value is String && value.trim().isNotEmpty) {
-        result[key] = value.trim().substring(0, value.trim().length.clamp(0, 256));
+        result[key] =
+            value.trim().substring(0, value.trim().length.clamp(0, 256));
       } else if (value is num || value is bool) {
         result[key] = value;
       }
