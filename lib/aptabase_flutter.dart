@@ -438,7 +438,8 @@ class Aptabase {
       return;
     }
 
-    if (!RegExp(r"^[A-Za-z][A-Za-z0-9_.-]{0,59}$").hasMatch(normalizedName)) {
+    if (!RegExp(r"^[A-Za-z][A-Za-z0-9_.-]{0,59}$").hasMatch(normalizedName) ||
+        normalizedName.toLowerCase().startsWith("luotopia_")) {
       _logError("Invalid event name");
       return;
     }

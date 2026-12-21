@@ -40,5 +40,20 @@ void main() {
     await Aptabase.instance.trackEvent("login");
     expect(events.where((e) => e["eventName"] == "login").single["source"],
         "manual");
+    events.clear();
+    final boundary = "A.b-0_${'x' * 54}";
+    for (final name in [
+      "Button Clicked",
+      "1start",
+      "_start",
+      "a/b",
+      "课程",
+      " Luotopia_reserved",
+      "${boundary}x",
+      boundary
+    ]) {
+      await Aptabase.instance.trackEvent(name);
+    }
+    expect(events.single["eventName"], boundary);
   });
 }

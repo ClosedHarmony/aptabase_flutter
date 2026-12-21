@@ -90,12 +90,16 @@ class _CounterState extends State<Counter> {
 A few important notes:
 
 1. The SDK will automatically enhance the event with some useful information, like the OS, the app version, and other things.
-2. You're in control of what gets sent to Aptabase. This SDK does not automatically track any events, you need to call `trackEvent` manually.
-    - Because of this, it's generally recommended to at least track an event at startup
+2. Lifecycle tracking defaults to enabled. Use `trackEvent` for product actions.
 3. You do not need to await for the `trackEvent` function, it'll run in the background.
-3. Only strings and numbers values are allowed on custom properties
+4. Custom properties accept strings, finite numbers and booleans.
 
 ## Event envelope
+
+`trackEvent` trims surrounding whitespace and accepts names matching
+`^[A-Za-z][A-Za-z0-9_.-]{0,59}$`. Use lower snake case, for example `course_view`.
+The SDK skips invalid names and the reserved `luotopia_` prefix in any case.
+The original v0 API still accepts older display labels without envelope fields.
 
 The fork sends the legacy event fields together with a versioned envelope. Each
 new event has an `eventId`, `eventVersion`, `source`, `consentState`,
