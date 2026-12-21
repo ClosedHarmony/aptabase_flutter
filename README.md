@@ -125,6 +125,9 @@ opaque account id in a `POST /api/v0/feature-flags` body so the server can
 apply audience overrides. Values are not queued or cached: call it when
 needed, keep application defaults for missing keys, and catch the thrown
 exception when the request fails. Nothing is sent without consent.
+If the account changes, consent is withdrawn, or analytics is reset while a
+request is in flight, the SDK discards its successful response and returns an
+empty map. Fetch again for the new account after consent is granted.
 
 User properties are stored separately from event parameters, are attached to
 events created after they are set, and are cleared when the account id changes.

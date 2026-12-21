@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 
 import "package:aptabase_flutter/aptabase_flutter.dart";
@@ -16,10 +17,12 @@ void main() {
     final requests = <http.Request>[];
     final bodies = <Map<String, dynamic>>[];
     var status = 200;
+    Completer<void>? pending;
     final client = MockClient((request) async {
       if (request.url.path.endsWith("/events")) return http.Response("", 202);
       requests.add(request);
       bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+      await pending?.future;
       return http.Response(
           jsonEncode([
             {"key": "theme", "value": "dark"},
@@ -47,6 +50,20 @@ void main() {
     await sdk.getFeatureFlags();
     expect(bodies.last["installationId"], installation);
     expect(bodies.last["accountId"], "opaque-account");
+
+    pending = Completer<void>();
+    final previousAccount = sdk.getFeatureFlags();
+    await sdk.setUserId("next-account");
+    pending.complete();
+    expect(await previousAccount, isEmpty);
+
+    pending = Completer<void>();
+    final beforeWithdrawal = sdk.getFeatureFlags();
+    await sdk.setConsent(false);
+    await sdk.setConsent(true);
+    pending.complete();
+    expect(await beforeWithdrawal, isEmpty);
+    expect((await sdk.getFeatureFlags())["theme"], "dark");
 
     status = 400;
     await expectLater(sdk.getFeatureFlags(), throwsException);

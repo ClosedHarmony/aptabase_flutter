@@ -49,6 +49,8 @@ class Aptabase {
   static Timer? _timer;
   static var _isTimerRunning = false;
   static var _enabled = true;
+  // A sign-out or withdrawal invalidates requests even if the user returns.
+  static int _flagGeneration = 0;
   static var _userId = "";
   static final _userProperties = <String, Object>{};
   static Map<String, dynamic>? _savedProperties;
@@ -95,6 +97,7 @@ class Aptabase {
       return;
     }
 
+    _flagGeneration++;
     _appKey = appKey;
     _initOptions = opts;
 
@@ -163,6 +166,7 @@ class Aptabase {
   }
 
   Future<void> setConsent(bool granted) async {
+    if (!granted) _flagGeneration++;
     _enabled = granted;
     final state = granted ? "granted" : "denied";
     final changed =
@@ -198,6 +202,7 @@ class Aptabase {
     // Snapshot the outgoing identity before changing it, without delaying the switch on I/O.
     final logout =
         emit && _userId.isNotEmpty ? _track("logout", null, true) : null;
+    if (next != _userId) _flagGeneration++;
     _userId = next;
     _lastScreen = null;
     _userProperties.clear();
@@ -265,9 +270,10 @@ class Aptabase {
   }
 
   Future<void> resetAnalyticsData() async {
-    await _storage.clear();
+    _flagGeneration++;
     _userId = "";
     _userProperties.clear();
+    await _storage.clear();
     await _saveProperties();
     _defaultEventParameters.clear();
     _sessionId = _newSessionId();
@@ -295,6 +301,7 @@ class Aptabase {
   Future<Map<String, String>> getFeatureFlags() async {
     final apiUrl = _apiUrl;
     if (!_enabled || apiUrl == null) return const {};
+    final generation = _flagGeneration;
     final request = http.Request("POST", apiUrl.resolve("feature-flags"))
       ..headers.addAll({
         "App-Key": _appKey,
@@ -314,7 +321,9 @@ class Aptabase {
         "Feature flags request failed with status ${response.statusCode}.",
       );
     }
-    final flags = jsonDecode(await response.stream.bytesToString()) as List;
+    final body = await response.stream.bytesToString();
+    if (generation != _flagGeneration) return const {};
+    final flags = jsonDecode(body) as List;
     return {
       for (final flag in flags) flag["key"] as String: flag["value"] as String,
     };
