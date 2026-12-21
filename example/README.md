@@ -62,6 +62,26 @@ xvfb-run -a bash -c 'openbox & bash test_linux_lifecycle.sh'
 The test minimizes and restores the native GTK window and compares the events
 received over loopback in arrival order. It does not synthesize Flutter states.
 
+## Web tab lifecycle check
+
+Run from `example` with Python 3, Playwright for Python (tested with 1.63.0)
+and Chromium installed by Playwright. To use a local Chrome installation,
+set `CHROME_PATH` to its executable path for the test process.
+
+```sh
+flutter pub get
+flutter build web --no-web-resources-cdn --target lib/web_lifecycle_smoke.dart
+python test_web_lifecycle.py
+```
+
+The script uses a temporary browser profile and a loopback receiver. It
+switches between two open Chrome tabs twice, waiting for browser visibility
+and Flutter lifecycle state to agree before switching back. With lifecycle
+collection enabled it expects two ordered pairs of automatic version 1 events.
+With collection disabled it still requires a manual event and expects no
+visibility events. Rebuild with `--target lib/main.dart` before publishing the
+counter example.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.
