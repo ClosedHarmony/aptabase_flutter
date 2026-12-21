@@ -296,7 +296,11 @@ class Aptabase {
 
       if (!_enabled || DateTime.now().toUtc().isBefore(_nextRetryAt)) return;
 
-      final items = await _storage.getItems(_initOptions.batchLength);
+      // Snapshot keys before awaiting HTTP so a new event cannot be removed
+      // with an earlier acknowledgement. v0 accepts at most 25 events.
+      final items =
+          (await _storage.getItems(_initOptions.batchLength.clamp(1, 25)))
+              .toList(growable: false);
 
       if (items.isEmpty) return;
 
@@ -594,7 +598,7 @@ class Aptabase {
           "${response.statusCode}. Response: $body",
         );
 
-        if (response.statusCode >= 500) {
+        if (response.statusCode == 429 || response.statusCode >= 500) {
           _scheduleRetry();
           return _SendResult.tryAgain;
         }

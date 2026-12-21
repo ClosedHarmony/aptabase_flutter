@@ -144,6 +144,11 @@ mobile, desktop and web. Build or version changes trigger `app_update` on the
 next enabled lifecycle start when platform package metadata is available.
 For custom storage, implement metadata methods separately from the event queue.
 
+The v0 transport sends up to 25 queued events per request, including when a
+larger legacy `batchLength` is configured. HTTP 429, server errors and network
+failures retain the batch for exponential backoff. A successful request only
+acknowledges the keys included in that request.
+
 ## Preparing for Submission to Apple App Store
 
 When submitting your app to the Apple App Store, you'll need to fill out the `App Privacy` form. You can find all the answers on our [How to fill out the Apple App Privacy when using Aptabase](https://aptabase.com/docs/apple-app-privacy) guide.
