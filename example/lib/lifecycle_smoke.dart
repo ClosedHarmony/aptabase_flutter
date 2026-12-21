@@ -10,7 +10,10 @@ import 'package:flutter/widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-  final log = Platform.environment['APTABASE_SMOKE_LOG'];
+  final log = Platform.isIOS
+      ? '${Directory.systemTemp.path}/analytics.log'
+      : Platform.environment['APTABASE_SMOKE_LOG'];
+  if (Platform.isIOS) await File(log!).writeAsString('receiver ready\n');
   final names = ValueNotifier<List<String>>([]);
   server.listen((request) async {
     if (request.method != 'POST' || request.uri.path != '/api/v0/events') {

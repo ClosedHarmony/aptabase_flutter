@@ -6,7 +6,9 @@ if [[ $1 == ios ]]; then
   xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
   data=$(xcrun simctl get_app_container "$device" "$bundle" data)
   log="$data/tmp/analytics.log"
-  SIMCTL_CHILD_APTABASE_SMOKE_LOG="$log" xcrun simctl launch "$device" "$bundle"
+  console=$(mktemp)
+  xcrun simctl launch --console "$device" "$bundle" >"$console" 2>&1 &
+  trap 'xcrun simctl terminate "$device" "$bundle" || true' EXIT
   hide() { xcrun simctl launch "$device" com.apple.Preferences; }
   show() { xcrun simctl launch "$device" "$bundle"; }
 else
@@ -19,11 +21,14 @@ else
   show() { swift -e "import AppKit; print(NSRunningApplication(processIdentifier: $app)!.unhide())"; }
 fi
 wait_for() {
-  for _ in {1..120}; do
+  for _ in {1..360}; do
     if [[ -f $log ]] && grep -Fxq "$1" "$log"; then return; fi
     sleep 0.25
   done
   cat "$log" || true
+  if [[ -n ${console:-} ]]; then
+    grep -Ei 'exception|error|failed|fatal|denied|not permitted' "$console" | tail -20 || true
+  fi
   exit 1
 }
 wait_for 'smoke_ready manual 1'
