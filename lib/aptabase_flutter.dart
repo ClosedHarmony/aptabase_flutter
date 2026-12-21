@@ -8,6 +8,7 @@ import "dart:developer" as developer;
 
 import "package:aptabase_flutter/storage_manager_shared_prefs.dart";
 import "package:aptabase_flutter/sys_info.dart";
+import "package:crypto/crypto.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -20,6 +21,25 @@ import "package:aptabase_flutter/storage_manager.dart";
 export "package:aptabase_flutter/init_options.dart";
 
 enum _SendResult { disabled, success, discard, tryAgain }
+
+/// A 50/50 assignment for the current account or anonymous installation.
+final class Experiment {
+  Experiment._(this._name, this.variant, this._generation);
+
+  final String _name;
+  final int _generation;
+  final String variant;
+
+  /// Call when the assigned experience is visible, including the control.
+  Future<void> recordExposure() async {
+    if (_generation != Aptabase._flagGeneration || !Aptabase._enabled) return;
+    final sdk = Aptabase.instance;
+    sdk._evalSessionId();
+    final seen = Aptabase._exposures;
+    if (seen.length >= 50 || !seen.add(_name)) return;
+    await sdk._track("ab_${_name}_$variant", null, false);
+  }
+}
 
 /// Aptabase Client for Flutter
 ///
@@ -51,6 +71,13 @@ class Aptabase {
   static var _enabled = true;
   // A sign-out or withdrawal invalidates requests even if the user returns.
   static int _flagGeneration = 0;
+  static final _exposures = <String>{};
+
+  static void _invalidateFlags() {
+    _flagGeneration++;
+    _exposures.clear();
+  }
+
   static var _userId = "";
   static final _userProperties = <String, Object>{};
   static Map<String, dynamic>? _savedProperties;
@@ -97,7 +124,6 @@ class Aptabase {
       return;
     }
 
-    _flagGeneration++;
     _appKey = appKey;
     _initOptions = opts;
 
@@ -166,7 +192,7 @@ class Aptabase {
   }
 
   Future<void> setConsent(bool granted) async {
-    if (!granted) _flagGeneration++;
+    if (!granted) _invalidateFlags();
     _enabled = granted;
     final state = granted ? "granted" : "denied";
     final changed =
@@ -202,7 +228,7 @@ class Aptabase {
     // Snapshot the outgoing identity before changing it, without delaying the switch on I/O.
     final logout =
         emit && _userId.isNotEmpty ? _track("logout", null, true) : null;
-    if (next != _userId) _flagGeneration++;
+    if (next != _userId) _invalidateFlags();
     _userId = next;
     _lastScreen = null;
     _userProperties.clear();
@@ -270,7 +296,7 @@ class Aptabase {
   }
 
   Future<void> resetAnalyticsData() async {
-    _flagGeneration++;
+    _invalidateFlags();
     _userId = "";
     _userProperties.clear();
     await _storage.clear();
@@ -327,6 +353,24 @@ class Aptabase {
     return {
       for (final flag in flags) flag["key"] as String: flag["value"] as String,
     };
+  }
+
+  /// Resolves an enabled `ab_<name>` flag. Fetching alone never logs exposure.
+  Future<Experiment?> getExperiment(String name) async {
+    if (!RegExp(r"^[a-z][a-z0-9_]{0,31}$").hasMatch(name) ||
+        _isSensitiveKey(name) ||
+        _isPrivate(name)) {
+      throw ArgumentError("Use a short, non-personal experiment name.");
+    }
+    final generation = _flagGeneration;
+    final flags = await getFeatureFlags();
+    if (generation != _flagGeneration || flags["ab_$name"] != "enabled") {
+      return null;
+    }
+    final identity = _userId.isEmpty ? _installationId : _userId;
+    final bucket = sha256.convert(utf8.encode("$_appKey:$name:$identity"));
+    return Experiment._(
+        name, bucket.bytes.first < 128 ? "control" : "test", generation);
   }
 
   static void _dispose() {
@@ -404,6 +448,7 @@ class Aptabase {
     final now = DateTime.now().toUtc();
     final elapsed = now.difference(_lastTouchTs);
     if (elapsed > _sessionTimeout) {
+      _exposures.clear();
       _sessionId = _newSessionId();
       _logDebug("New session ID was generated: $_sessionId");
     }

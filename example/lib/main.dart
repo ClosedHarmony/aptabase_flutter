@@ -70,6 +70,29 @@ class MyHomePage extends StatefulWidget {
 
 class _MyHomePageState extends State<MyHomePage> {
   int _counter = 0;
+  bool _showLargeCounter = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCounterExperiment();
+  }
+
+  // Enable ab_counter_v1 for the desired audience and compare both arms
+  // against the existing increment event.
+  Future<void> _loadCounterExperiment() async {
+    try {
+      final assignment = await Aptabase.instance.getExperiment('counter_v1');
+      if (!mounted || assignment == null) return;
+      setState(() => _showLargeCounter = assignment.variant == 'test');
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        await assignment.recordExposure();
+      }
+    } catch (_) {
+      debugPrint('Counter experiment unavailable');
+    }
+  }
 
   void _incrementCounter() {
     Aptabase.instance.trackEvent("increment", {"counter": _counter});
@@ -126,7 +149,9 @@ class _MyHomePageState extends State<MyHomePage> {
             ),
             Text(
               '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+              style: _showLargeCounter
+                  ? Theme.of(context).textTheme.displayLarge
+                  : Theme.of(context).textTheme.headlineMedium,
             ),
           ],
         ),

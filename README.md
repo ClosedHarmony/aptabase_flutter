@@ -175,6 +175,37 @@ larger legacy `batchLength` is configured. HTTP 429, server errors and network
 failures retain the batch for exponential backoff. A successful request only
 acknowledges the keys included in that request.
 
+## A/B experiments with audience flags
+
+Create the string flag `ab_layout_v1` with value `enabled` through
+`POST /api/_flags`. Supply `audienceId` to limit participation to that
+audience. Leave the default absent or set it to `disabled`. Use a new name
+when the experience changes. Names must match `^[a-z][a-z0-9_]{0,31}$` and
+contain no personal information. Flag values are public and cannot grant access.
+
+```dart
+final assignment = await Aptabase.instance.getExperiment("layout_v1");
+final useNewLayout = assignment?.variant == "test";
+// Render the selected layout. In its visibility callback, for both variants:
+await assignment?.recordExposure();
+```
+
+Resolve once per decision and handle network failures by keeping your default
+layout. A missing or disabled flag, or denied consent, yields `null`. A fetch
+alone records nothing. The SDK splits the first byte of SHA-256 over UTF-8
+`appKey:name:identity` at 128 for a stable 50/50 allocation. Identity is the
+account ID when present, otherwise the installation ID. Re-resolve on account
+or consent changes. Old assignments can no longer log exposures after either
+change or an analytics reset. Exposure deduplication covers up to 50 experiment
+names in one continuous identity and consent period per SDK session.
+
+Create two user funnels with steps `ab_layout_v1_control → course_view` and
+`ab_layout_v1_test → course_view`. Compare step two for the same UTC interval.
+Only conversions in a later second count. Keep login state consistent through
+the funnel. Each arm reports distinct identities, with no significance test.
+Disable the flag to stop new assignments and discard previously resolved
+assignments in your UI. Historical exposure events remain queryable.
+
 ## Preparing for Submission to Apple App Store
 
 When submitting your app to the Apple App Store, you'll need to fill out the `App Privacy` form. You can find all the answers on our [How to fill out the Apple App Privacy when using Aptabase](https://aptabase.com/docs/apple-app-privacy) guide.
