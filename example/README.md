@@ -55,9 +55,9 @@ iOS job launches an unsigned Simulator build, switches to Settings and returns
 to the same process. The macOS job hides and shows the example using AppKit.
 Both require a loopback `smoke_ready` event before changing visibility and
 compare the received sequence with one automatic background/foreground pair.
-The native example writes event names, sources and versions to the sandbox
-file named by `APTABASE_SMOKE_LOG`. No device signing or production key is
-required.
+The native example writes event names, sources and versions to the file named
+by `APTABASE_SMOKE_LOG` on macOS and `tmp/analytics.log` inside the Simulator
+app container on iOS. No device signing or production key is required.
 
 The Safari job uses SafariDriver and a local web build. Enabling remote
 automation changes the runner's settings. Use a disposable runner for this
