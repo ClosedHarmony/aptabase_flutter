@@ -51,6 +51,7 @@ class Aptabase {
   static var _enabled = true;
   static var _userId = "";
   static final _userProperties = <String, Object>{};
+  static Map<String, dynamic>? _savedProperties;
   static final _defaultEventParameters = <String, Object>{};
   static const _eventVersion = 1;
   static const _eventSource = "manual";
@@ -62,6 +63,8 @@ class Aptabase {
   static var _firstOpenRecorded = false;
   static var _consentRecorded = false;
   static var _lifecycleEventsStarted = false;
+  static String? _lastScreen;
+  static bool _hidden = false;
 
   static final instance = Aptabase._();
 
@@ -106,23 +109,45 @@ class Aptabase {
 
     await _storage.init();
     await _loadInstallationId();
+    final saved = await _storage.getMetadata("user_properties");
+    if (saved != null) {
+      try {
+        final decoded = jsonDecode(saved);
+        if (decoded is Map<String, dynamic>) _savedProperties = decoded;
+      } on FormatException {
+        await _storage.removeMetadata("user_properties");
+      }
+      if (_savedProperties?["owner"] == "") _restoreProperties();
+    }
     _logDebug("Storage initialized");
 
     _firstOpenRecorded =
         await _storage.getMetadata("first_open_recorded") == "true";
     _consentRecorded = await _storage.getMetadata("consent_recorded") == "true";
-    _listener = AppLifecycleListener(
-      onInactive: () => unawaited(_recordAutomaticEvent("app_background")),
-      onResume: () {
-        _startTimer();
-        unawaited(_recordAutomaticEvent("app_foreground"));
-      },
-    );
+    _enabled = opts.initialConsent ??
+        await _storage.getMetadata("consent") != "denied";
+    if (opts.autoCollectLifecycleEvents) {
+      _listener = AppLifecycleListener(
+        onHide: () => _visibilityChanged(true),
+        onShow: () => _visibilityChanged(false),
+      );
+    }
 
     await _tick("init");
     _startTimer();
 
     _logInfo("Aptabase initilized!");
+  }
+
+  static void _visibilityChanged(bool hidden) {
+    if (_hidden == hidden) return;
+    _hidden = hidden;
+    if (!_enabled) return;
+    unawaited(
+        _recordAutomaticEvent(hidden ? "app_background" : "app_foreground")
+            .catchError((Object error, StackTrace stack) {
+      _logError("Lifecycle event failed", error, stack);
+    }));
   }
 
   /// Enables or disables product analytics collection.
@@ -133,14 +158,21 @@ class Aptabase {
   }
 
   Future<void> setConsent(bool granted) async {
-    final changed = !_consentRecorded || _enabled != granted;
     _enabled = granted;
+    final state = granted ? "granted" : "denied";
+    final changed =
+        !_consentRecorded || await _storage.getMetadata("consent") != state;
+    await _storage.setMetadata("consent", state);
     if (changed) {
       await _recordConsentEvent(granted);
       _consentRecorded = true;
       await _storage.setMetadata("consent_recorded", "true");
     }
     if (!granted) {
+      _lastScreen = null;
+      _savedProperties = null;
+      _userProperties.clear();
+      await _storage.removeMetadata("user_properties");
       await _storage.clear();
       _retryAttempts = 0;
       _nextRetryAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -153,22 +185,55 @@ class Aptabase {
   /// Associates subsequent events with an opaque application account id.
   Future<void> setUserId(String? userId) async {
     final next = _redactString(userId) ?? "";
-    if (next == _userId) return;
+    if (next == _userId && _savedProperties == null) return;
     _userId = next;
+    _lastScreen = null;
     _userProperties.clear();
+    _restoreProperties();
+    await _saveProperties();
+  }
+
+  static void _restoreProperties() {
+    final saved = _savedProperties;
+    _savedProperties = null;
+    final values = saved?["values"];
+    if (saved?["owner"] != _userId || values is! Map<String, dynamic>) return;
+    for (final entry in values.entries.take(25)) {
+      final key = _normalizeKey(entry.key);
+      final value = _normalizeValue(entry.value);
+      if (key != null && value != null && !_isSensitiveKey(key)) {
+        _userProperties[key] = value;
+      }
+    }
+  }
+
+  static Future<void> _saveProperties() {
+    _savedProperties = null;
+    if (_userProperties.isEmpty) {
+      return _storage.removeMetadata("user_properties");
+    }
+    return _storage.setMetadata("user_properties",
+        jsonEncode({"owner": _userId, "values": _userProperties}));
   }
 
   Future<void> setUserProperty(String name, Object? value) async {
+    if (!_enabled) return;
     final key = _normalizeKey(name);
     final normalized = _normalizeValue(value);
-    if (key != null && normalized != null && !_isSensitiveKey(key)) {
+    if (key != null &&
+        normalized != null &&
+        !_isSensitiveKey(key) &&
+        (_userProperties.containsKey(key) || _userProperties.length < 25)) {
       _userProperties[key] = normalized;
+      await _saveProperties();
     }
   }
 
   Future<void> removeUserProperty(String name) async {
     final key = _normalizeKey(name);
-    if (key != null) _userProperties.remove(key);
+    if (key != null && _userProperties.remove(key) != null) {
+      await _saveProperties();
+    }
   }
 
   Future<void> setDefaultEventParameters(
@@ -186,12 +251,15 @@ class Aptabase {
     await _storage.clear();
     _userId = "";
     _userProperties.clear();
+    await _saveProperties();
     _defaultEventParameters.clear();
     _sessionId = _newSessionId();
     _trackedSessionId = null;
     _firstOpenRecorded = false;
     _consentRecorded = false;
     _lifecycleEventsStarted = false;
+    _lastScreen = null;
+    await _storage.removeMetadata("app_release");
     await _storage.removeMetadata("first_open_recorded");
     await _storage.removeMetadata("consent_recorded");
   }
@@ -294,28 +362,65 @@ class Aptabase {
     };
   }
 
+  /// Pass a stable route template, without path values or query parameters.
+  Future<void> logScreenView(String screenName,
+      {bool automatic = false}) async {
+    final name = screenName.split(RegExp(r"[?#]")).first.trim();
+    if (name.isEmpty || !_enabled || _lastScreen == name) return;
+    if (automatic && !_initOptions.autoCollectLifecycleEvents) return;
+    _lastScreen = name;
+    await _track("screen_view", {"screen_name": name}, automatic);
+  }
+
   /// Records an event with the given name and optional properties.
   Future<void> trackEvent(
     String eventName, [
     Map<String, dynamic>? props,
   ]) async {
+    final name = eventName.trim();
+    if (name == "screen_view" && props?["screen_name"] is String) {
+      final screen =
+          (props!["screen_name"] as String).split(RegExp(r"[?#]")).first.trim();
+      if (!_enabled || screen.isEmpty || screen == _lastScreen) return;
+      _lastScreen = screen;
+      props = {...props, "screen_name": screen};
+    }
+    if (_initOptions.autoCollectLifecycleEvents &&
+        const {
+          "app_open",
+          "first_open",
+          "app_update",
+          "session_start",
+          "app_background",
+          "app_foreground"
+        }.contains(name)) {
+      return;
+    }
+    await _track(name, props, false);
+  }
+
+  Future<void> _track(String normalizedName, Map<String, dynamic>? props,
+      bool automatic) async {
     if (!_enabled || _appKey.isEmpty || _apiUrl == null) {
       _logInfo("Tracking is disabled!");
 
       return;
     }
 
-    await _ensureLifecycleEvents();
-
-    final normalizedName = eventName.trim();
-    if (!RegExp(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$").hasMatch(normalizedName)) {
-      _logError("Invalid event name: $eventName");
+    if (!RegExp(r"^[A-Za-z][A-Za-z0-9_.-]{0,59}$").hasMatch(normalizedName)) {
+      _logError("Invalid event name");
       return;
     }
-
+    final account = _userId.isEmpty ? null : _userId;
+    final properties = Map.of(_userProperties);
+    final parameters = _redactProps({..._defaultEventParameters, ...?props});
+    await _ensureLifecycleEvents();
     final sessionId = _evalSessionId();
     final systemProps = await _systemProps();
-    if (_trackedSessionId != sessionId) {
+    if (!_enabled) return;
+    if (_initOptions.autoCollectLifecycleEvents &&
+        _trackedSessionId != sessionId) {
+      _trackedSessionId = sessionId;
       final sessionStartTime = DateTime.now().toUtc();
       await _storage.addEvent(
         "aptabase_${sessionStartTime.microsecondsSinceEpoch}_session_start",
@@ -326,16 +431,16 @@ class Aptabase {
           "sessionId": sessionId,
           "eventName": "session_start",
           "installationId": _installationId,
-          "accountId": _userId.isEmpty ? null : _userId,
+          "accountId": account,
           "source": "automatic",
           "consentState": _enabled ? "granted" : "denied",
           "systemProps": systemProps,
-          "props": _redactProps(null),
-          "userProperties": _userProperties,
+          "props": <String, Object>{},
+          "userProperties": properties,
         }),
       );
-      _trackedSessionId = sessionId;
     }
+    if (!_enabled) return;
     final time = DateTime.now().toUtc();
     final eventId = _newEventId();
     await _storage.addEvent(
@@ -347,15 +452,12 @@ class Aptabase {
         "sessionId": sessionId,
         "eventName": normalizedName,
         "installationId": _installationId,
-        "accountId": _userId.isEmpty ? null : _userId,
-        "source": _eventSource,
+        "accountId": account,
+        "source": automatic ? "automatic" : _eventSource,
         "consentState": _enabled ? "granted" : "denied",
         "systemProps": systemProps,
-        "props": _redactProps({
-          ..._defaultEventParameters,
-          if (props != null) ...props,
-        }),
-        "userProperties": _userProperties,
+        "props": parameters,
+        "userProperties": properties,
       }),
     );
     await _tick("trackEvent");
@@ -368,7 +470,11 @@ class Aptabase {
     if (!_enabled || !_initOptions.autoCollectLifecycleEvents) return;
     final time = DateTime.now().toUtc();
     final eventId = _newEventId();
+    final account = _userId.isEmpty ? null : _userId;
+    final properties = Map.of(_userProperties);
+    final parameters = _redactProps({..._defaultEventParameters, ...?props});
     final systemProps = await instance._systemProps();
+    if (!_enabled) return;
     final key = "aptabase_${time.microsecondsSinceEpoch}_$eventId";
     await _storage.addEvent(
       key,
@@ -379,12 +485,12 @@ class Aptabase {
         "sessionId": instance._evalSessionId(),
         "eventName": name,
         "installationId": _installationId,
-        "accountId": _userId.isEmpty ? null : _userId,
+        "accountId": account,
         "source": "automatic",
         "consentState": _enabled ? "granted" : "denied",
         "systemProps": systemProps,
-        "props": _redactProps(props),
-        "userProperties": _userProperties,
+        "props": parameters,
+        "userProperties": properties,
       }),
     );
     await _tick("automatic:$name");
@@ -442,6 +548,16 @@ class Aptabase {
     }
     _lifecycleEventsStarted = true;
     await _recordAutomaticEvent("app_open");
+    final info = await SystemInfo.get();
+    final release = "${info.appVersion}+${info.buildNumber}";
+    final previous = await _storage.getMetadata("app_release");
+    if (release != "+" && _enabled) {
+      if (previous != null && previous != release) {
+        await _recordAutomaticEvent(
+            "app_update", {"previous_release": previous});
+      }
+      await _storage.setMetadata("app_release", release);
+    }
     if (!_firstOpenRecorded) {
       await _recordAutomaticEvent("first_open");
       _firstOpenRecorded = true;

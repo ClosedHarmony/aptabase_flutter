@@ -4,9 +4,28 @@ import "package:aptabase_flutter/aptabase_flutter.dart";
 import "package:aptabase_flutter/storage_manager.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
+import "package:package_info_plus/package_info_plus.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 class _MemoryStorage extends StorageManager {
+  final metadata = <String, String>{
+    "app_release": "1.0+1",
+    "first_open_recorded": "true"
+  };
+
+  @override
+  Future<String?> getMetadata(String key) async => metadata[key];
+
+  @override
+  Future<void> setMetadata(String key, String value) async {
+    metadata[key] = value;
+  }
+
+  @override
+  Future<void> removeMetadata(String key) async {
+    metadata.remove(key);
+  }
+
   final events = <MapEntry<String, String>>[];
 
   @override
@@ -26,6 +45,7 @@ class _MemoryStorage extends StorageManager {
 }
 
 class _RecordingClient extends http.BaseClient {
+  final sent = <Map<String, dynamic>>[];
   http.BaseRequest? request;
   String? body;
 
@@ -33,6 +53,7 @@ class _RecordingClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     this.request = request;
     body = await request.finalize().bytesToString();
+    sent.addAll((jsonDecode(body!) as List).cast<Map<String, dynamic>>());
     return http.StreamedResponse(Stream<List<int>>.empty(), 202);
   }
 }
@@ -42,6 +63,12 @@ void main() {
 
   test("uses the SDK queue, consent, identity and Aptabase protocol", () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    PackageInfo.setMockInitialValues(
+        appName: "Test",
+        packageName: "test",
+        version: "2.0",
+        buildNumber: "2",
+        buildSignature: "");
     final storage = _MemoryStorage();
     final client = _RecordingClient();
 
@@ -55,6 +82,12 @@ void main() {
       client,
     );
     await Aptabase.instance.setEnabled(true);
+    expect(
+        client.sent
+            .where((e) => e["eventName"] == "app_update")
+            .single["props"],
+        {"previous_release": "1.0+1"});
+    expect(storage.metadata["app_release"], "2.0+2");
     await Aptabase.instance.setUserId("opaque-account-id");
     await Aptabase.instance.setUserProperty("role", "student");
     await Aptabase.instance.setUserProperty("email", "private@example.test");
@@ -93,6 +126,24 @@ void main() {
     expect((event["props"] as Map).containsKey("unsupported"), isFalse);
     expect(storage.events, isEmpty);
 
+    expect(storage.metadata["user_properties"], contains("student"));
+    final pending =
+        Aptabase.instance.logScreenView("/home?token=private", automatic: true);
+    await Aptabase.instance.setUserId("next-account");
+    await pending;
+    expect(client.sent.last["accountId"], "opaque-account-id");
+    expect(client.sent.last["source"], "automatic");
+    expect(client.sent.last["props"]["screen_name"], "/home");
+    expect(storage.metadata.containsKey("user_properties"), isFalse);
+    await Aptabase.instance.logScreenView("/courses", automatic: true);
+    await Aptabase.instance
+        .trackEvent("screen_view", {"screen_name": "/courses"});
+    expect(client.sent.where((e) => e["eventName"] == "screen_view"),
+        hasLength(2));
+    expect(client.sent.last["userProperties"], isEmpty);
+
     await Aptabase.instance.setEnabled(false);
+    await Aptabase.instance.logScreenView("/private");
+    expect(client.sent.last["consentState"], "denied");
   });
 }

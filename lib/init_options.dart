@@ -9,6 +9,7 @@ class InitOptions {
     this.batchLength = _kMaxBatchLength,
     this.printDebugMessages = false,
     this.autoCollectLifecycleEvents = true,
+    this.initialConsent,
   }) : assert(batchLength <= _kMaxBatchLength, "Maximum is $_kMaxBatchLength");
 
   final String? host;
@@ -16,4 +17,5 @@ class InitOptions {
   final int batchLength;
   final bool printDebugMessages;
   final bool autoCollectLifecycleEvents;
+  final bool? initialConsent;
 }

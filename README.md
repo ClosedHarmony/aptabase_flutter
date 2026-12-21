@@ -122,9 +122,27 @@ property names are ignored by the SDK and rejected by the server.
 
 Lifecycle collection is enabled by default through `InitOptions` and can be
 disabled with `autoCollectLifecycleEvents: false`. The SDK emits `app_open`,
-`first_open`, `app_background`, `app_foreground`, `session_start`, and
+`first_open`, `app_update`, `app_background`, `app_foreground`, `session_start`, and
 `consent_changed` with `source: automatic`. Application code can still record
 manual `screen_view`, `login`, and `logout` events through the same event model.
+
+Pass the host's consent decision before the first queue flush. Reattach the
+opaque account before setting properties. Up to 25 properties persist locally
+and are restored for the same account only. Withdrawal clears properties and
+queued events. Route callbacks should supply a template without identifiers.
+Consecutive reports of the same screen are collapsed across both APIs.
+
+```dart
+await Aptabase.init(appKey, InitOptions(host: endpoint, initialConsent: allowed));
+await Aptabase.instance.setConsent(allowed);
+await Aptabase.instance.setUserId(accountId);
+await Aptabase.instance.logScreenView('/courses/:id', automatic: true);
+```
+
+Flutter hide/show transitions drive background and foreground events across
+mobile, desktop and web. Build or version changes trigger `app_update` on the
+next enabled lifecycle start when platform package metadata is available.
+For custom storage, implement metadata methods separately from the event queue.
 
 ## Preparing for Submission to Apple App Store
 

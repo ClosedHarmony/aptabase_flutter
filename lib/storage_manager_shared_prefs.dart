@@ -2,7 +2,7 @@ import "package:aptabase_flutter/storage_manager.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 class StorageManagerSharedPrefs extends StorageManager {
-  static const _eventKeyPrefix = "aptabase_";
+  static final _eventKey = RegExp(r"^aptabase_[0-9]+(?:_|$)");
   static const _metadataKeyPrefix = "aptabase_metadata_";
 
   final _events = <String, String>{};
@@ -19,7 +19,7 @@ class StorageManagerSharedPrefs extends StorageManager {
     final sharedPrefs = await _getPreferences();
     final keys = sharedPrefs.getKeys();
     for (final key in keys) {
-      if (!key.startsWith(_eventKeyPrefix)) continue;
+      if (!_eventKey.hasMatch(key)) continue;
 
       final value = sharedPrefs.get(key);
       if (value is String) _events[key] = value;
