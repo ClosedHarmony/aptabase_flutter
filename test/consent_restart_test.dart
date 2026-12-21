@@ -31,6 +31,11 @@ void main() {
     await Aptabase.instance.setConsent(false);
     expect(events, isEmpty);
     await Aptabase.instance.setConsent(true);
+    await Aptabase.instance.trackEvent(" consent_changed ");
+    await Aptabase.instance.setConsent(true);
+    expect(events, hasLength(1));
+    expect(events.single["source"], "automatic");
+    expect(events.single["consentState"], "granted");
     await Aptabase.instance.logScreenView("/home", automatic: true);
     await Aptabase.instance.trackEvent("open");
     expect(
@@ -55,5 +60,30 @@ void main() {
       await Aptabase.instance.trackEvent(name);
     }
     expect(events.single["eventName"], boundary);
+  });
+
+  test("development and release queues survive each other's flush and reset",
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final release = StorageManagerSharedPrefs();
+    final dev = StorageManagerSharedPrefs.development();
+    await release.addEvent("aptabase_1", "prod");
+    await release.setMetadata("consent", "denied");
+    await dev.addEvent("aptabase_1", "dev");
+    await dev.setMetadata("consent", "granted");
+    final restarted = StorageManagerSharedPrefs.development();
+    await restarted.init();
+    expect((await restarted.getItems(25)).single.value, "dev");
+    await restarted.clear();
+    await restarted.removeMetadata("consent");
+    final original = StorageManagerSharedPrefs();
+    await original.init();
+    expect(await original.getMetadata("consent"), "denied");
+    expect((await original.getItems(25)).single.value, "prod");
+    await dev.addEvent("aptabase_2", "later");
+    await original.deleteEvents({"aptabase_1"});
+    final remaining = StorageManagerSharedPrefs.development();
+    await remaining.init();
+    expect((await remaining.getItems(25)).single.value, "later");
   });
 }

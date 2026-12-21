@@ -96,6 +96,14 @@ A few important notes:
 
 ## Event envelope
 
+Debug and Profile set `systemProps.isDebug` to true. Release sets it to false.
+Use `StorageManagerSharedPrefs.development(preferences)` for developer builds
+to isolate queued events, consent and user properties from the original
+Release store. The installation ID stays stable. With `initialConsent: true`,
+initialization starts configured lifecycle collection without logging a consent
+transition. Only `setConsent` (including its alias `setEnabled`) can emit
+`consent_changed`. Manual attempts to send this reserved event are ignored.
+
 `trackEvent` trims surrounding whitespace and accepts names matching
 `^[A-Za-z][A-Za-z0-9_.-]{0,59}$`. Use lower snake case, for example `course_view`.
 The SDK skips invalid names and the reserved `luotopia_` prefix in any case.

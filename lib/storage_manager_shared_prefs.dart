@@ -8,7 +8,11 @@ class StorageManagerSharedPrefs extends StorageManager {
   final _events = <String, String>{};
   final SharedPreferences? _preferences;
 
-  StorageManagerSharedPrefs([this._preferences]);
+  final String _prefix;
+  StorageManagerSharedPrefs([this._preferences]) : _prefix = "";
+
+  /// Keep developer events and metadata out of the existing release queue.
+  StorageManagerSharedPrefs.development([this._preferences]) : _prefix = "dev_";
 
   Future<SharedPreferences> _getPreferences() async {
     return _preferences ?? SharedPreferences.getInstance();
@@ -18,10 +22,12 @@ class StorageManagerSharedPrefs extends StorageManager {
   Future<void> init() async {
     final sharedPrefs = await _getPreferences();
     final keys = sharedPrefs.getKeys();
-    for (final key in keys) {
+    for (final storedKey in keys) {
+      if (!storedKey.startsWith(_prefix)) continue;
+      final key = storedKey.substring(_prefix.length);
       if (!_eventKey.hasMatch(key)) continue;
 
-      final value = sharedPrefs.get(key);
+      final value = sharedPrefs.get(storedKey);
       if (value is String) _events[key] = value;
     }
 
@@ -33,7 +39,7 @@ class StorageManagerSharedPrefs extends StorageManager {
     _events[key] = event;
 
     final sharedPrefs = await _getPreferences();
-    await sharedPrefs.setString(key, event);
+    await sharedPrefs.setString("$_prefix$key", event);
   }
 
   @override
@@ -42,7 +48,7 @@ class StorageManagerSharedPrefs extends StorageManager {
 
     final sharedPrefs = await _getPreferences();
     for (final key in keys) {
-      await sharedPrefs.remove(key);
+      await sharedPrefs.remove("$_prefix$key");
     }
   }
 
@@ -57,25 +63,25 @@ class StorageManagerSharedPrefs extends StorageManager {
     final keys = _events.keys.toList(growable: false);
     _events.clear();
     for (final key in keys) {
-      await sharedPrefs.remove(key);
+      await sharedPrefs.remove("$_prefix$key");
     }
   }
 
   @override
   Future<String?> getMetadata(String key) async {
     final preferences = await _getPreferences();
-    return preferences.getString("$_metadataKeyPrefix$key");
+    return preferences.getString("$_prefix$_metadataKeyPrefix$key");
   }
 
   @override
   Future<void> setMetadata(String key, String value) async {
     final preferences = await _getPreferences();
-    await preferences.setString("$_metadataKeyPrefix$key", value);
+    await preferences.setString("$_prefix$_metadataKeyPrefix$key", value);
   }
 
   @override
   Future<void> removeMetadata(String key) async {
     final preferences = await _getPreferences();
-    await preferences.remove("$_metadataKeyPrefix$key");
+    await preferences.remove("$_prefix$_metadataKeyPrefix$key");
   }
 }

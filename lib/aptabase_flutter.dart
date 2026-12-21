@@ -164,6 +164,7 @@ class Aptabase {
     }
 
     await _tick("init");
+    if (opts.initialConsent == true) await instance._ensureLifecycleEvents();
     _startTimer();
 
     _logInfo("Aptabase initilized!");
@@ -463,7 +464,7 @@ class Aptabase {
     final sysInfo = await _systemInfo;
 
     return {
-      "isDebug": kDebugMode,
+      "isDebug": !kReleaseMode,
       "installationId": _installationId,
       "osName": sysInfo.osName,
       "platform": kIsWeb ? "web" : sysInfo.osName.toLowerCase(),
@@ -491,6 +492,8 @@ class Aptabase {
     Map<String, dynamic>? props,
   ]) async {
     final name = eventName.trim();
+    // Consent belongs to setConsent, independently of lifecycle collection.
+    if (name == "consent_changed") return;
     if (_initOptions.autoCollectAuthEvents &&
         (name == "login" || name == "logout")) {
       return;
