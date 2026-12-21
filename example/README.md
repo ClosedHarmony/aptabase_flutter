@@ -75,9 +75,10 @@ python test_web_lifecycle.py
 ```
 
 The script uses a temporary browser profile and a loopback receiver. It
-switches between two open Chrome tabs twice, waiting for browser visibility
-and Flutter lifecycle state to agree before switching back. With lifecycle
-collection enabled it expects two ordered pairs of automatic version 1 events.
+switches between two open Chrome tabs, waiting for browser visibility and
+Flutter lifecycle state to agree before switching back. It expects two ordered
+pairs of automatic version 1 events, silence during withdrawal, and exactly
+one additional pair after restoring consent.
 With collection disabled it still requires a manual event and expects no
 visibility events. Rebuild with `--target lib/main.dart` before publishing the
 counter example.

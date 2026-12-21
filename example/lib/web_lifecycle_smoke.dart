@@ -9,6 +9,9 @@ external set flushProbe(JSFunction callback);
 @JS('window.probeState')
 external set probeState(JSFunction callback);
 
+@JS('window.probeConsent')
+external set probeConsent(JSFunction callback);
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final uri = Uri.base;
@@ -27,5 +30,7 @@ Future<void> main() async {
   await WidgetsBinding.instance.endOfFrame;
   probeState = (() => WidgetsBinding.instance.lifecycleState?.name.toJS).toJS;
   flushProbe = (() => Aptabase.instance.flush().toJS).toJS;
+  probeConsent =
+      ((bool granted) => Aptabase.instance.setConsent(granted).toJS).toJS;
   await Aptabase.instance.trackEvent('smoke_ready');
 }

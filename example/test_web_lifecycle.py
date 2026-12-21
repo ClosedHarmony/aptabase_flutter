@@ -45,17 +45,21 @@ def check(context, manual):
                                       any(e['eventName'] == 'smoke_ready' for e in res.request.post_data_json)):
                 page.goto(origin + ('/?manual' if manual else '/'))
             page.wait_for_function('!document.hidden && window.probeState() === "resumed"', timeout=5000)
-            for _ in range(2):
+            pair = [('app_background', 'automatic', 1), ('app_foreground', 'automatic', 1)]
+            expected = []
+            for consent in (True, True, False, True):
+                page.evaluate('granted => window.probeConsent(granted)', consent)
                 other.bring_to_front()
                 page.wait_for_function('document.hidden && window.probeState() === "hidden"', polling=100, timeout=5000)
                 page.bring_to_front()
                 page.wait_for_function('!document.hidden && window.probeState() === "resumed"', timeout=5000)
-            page.evaluate('window.flushProbe()')
-            actual = [e for e in server.events if e[0] in ('app_foreground', 'app_background')]
-            print('manual' if manual else 'automatic', actual)
-            expected = [('app_background', 'automatic', 1), ('app_foreground', 'automatic', 1)] * 2
-            if actual != ([] if manual else expected):
-                raise AssertionError('Unexpected tab visibility sequence')
+                page.evaluate('window.flushProbe()')
+                actual = [e for e in server.events if e[0] in ('app_foreground', 'app_background')]
+                if consent and not manual:
+                    expected.extend(pair)
+                print('manual' if manual else 'automatic', 'consent', consent, 'visibility events', len(actual))
+                if actual != expected:
+                    raise AssertionError(f'Unexpected tab visibility sequence {actual}')
         finally:
             page.unroute_all()
             page.goto('about:blank')
