@@ -48,6 +48,21 @@ The script installs only the temporary probe, sends Home, reopens the activity
 and checks the loopback receiver's visible event list through UI Automator.
 It removes the probe on exit. Use a dedicated emulator with no private data.
 
+## Apple lifecycle checks
+
+Run the `Apple lifecycle smoke` workflow on a disposable macOS runner. The
+iOS job launches an unsigned Simulator build, switches to Settings and returns
+to the same process. The macOS job hides and shows the example using AppKit.
+Both require a loopback `smoke_ready` event before changing visibility and
+compare the received sequence with one automatic background/foreground pair.
+The native example writes event names, sources and versions to the sandbox
+file named by `APTABASE_SMOKE_LOG`. No device signing or production key is
+required.
+
+The Safari job uses SafariDriver and a local web build. Enabling remote
+automation changes the runner's settings. Use a disposable runner for this
+job. The receiver listens only on loopback.
+
 ## Linux desktop lifecycle check
 
 Use an X11 session with a window manager and `xdotool`. For a headless host,

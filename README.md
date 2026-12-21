@@ -162,6 +162,11 @@ disabled with `autoCollectLifecycleEvents: false`. The SDK emits `app_open`,
 `consent_changed` with `source: automatic`. Application code can still record
 manual `screen_view`, `login`, and `logout` events through the same event model.
 
+Visibility events follow Flutter's `onHide` and `onShow` callbacks. On Linux
+with GTK 3 and Wayland, a compositor can minimize a window without Flutter
+reporting a visibility change. In that case the SDK misses the transition.
+Switching keyboard focus between visible windows does not count as hiding.
+
 Set `autoCollectAuthEvents: true` independently of lifecycle collection to
 let `setUserId` emit login and logout. A switch emits logout for the old
 account followed by login for the new account. Repeated IDs and manual
