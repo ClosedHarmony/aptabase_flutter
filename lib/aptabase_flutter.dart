@@ -68,7 +68,12 @@ class Aptabase {
   static String? _trackedSessionId;
   static Timer? _timer;
   static var _isTimerRunning = false;
-  static var _enabled = true;
+  static var _enabled = false;
+  static Future<void>? _startup;
+  static bool _ready = false;
+
+  /// True after successful startup, including when consent is denied.
+  static bool get isInitialized => _ready;
   // A sign-out or withdrawal invalidates requests even if the user returns.
   static int _flagGeneration = 0;
   static final _exposures = <String>{};
@@ -105,32 +110,31 @@ class Aptabase {
     StorageManager? storage,
     http.Client? client,
   ]) async {
+    final startup = _startup;
+    if (startup != null) return startup;
     final parts = appKey.split("-");
-    assert(
-      parts.length == 3,
-      "The Aptabase App Key has the pattern A-REG-0000000000",
-    );
-    assert(
-      _hosts.containsKey(parts[1]),
-      "The region part must be one of: ${_hosts.keys.join(" ")}",
-    );
-
-    if (parts.length != 3 || _hosts[parts[1]] == null) {
-      _logError(
-        "The Aptabase App Key '$appKey' is invalid. "
-        "Tracking will be disabled.",
-      );
-
+    if (parts.length != 3 ||
+        parts.first != "A" ||
+        parts.last.trim().isEmpty ||
+        !_hosts.containsKey(parts[1])) {
+      _logError("Invalid Aptabase App Key. Tracking disabled.");
       return;
     }
+    final url = _getApiUrl(parts[1], opts);
+    if (url == null) return;
+    return _startup = _initialize(appKey, opts, storage, client, url)
+        .catchError((Object error, StackTrace stack) {
+      _enabled = false;
+      _dispose();
+      _logError("Aptabase startup failed. Tracking disabled.", null, stack);
+    });
+  }
 
+  static Future<void> _initialize(String appKey, InitOptions opts,
+      StorageManager? storage, http.Client? client, Uri url) async {
     _appKey = appKey;
     _initOptions = opts;
-
-    final region = parts[1];
-    _apiUrl = _getApiUrl(region, opts);
-
-    if (_apiUrl == null) return;
+    _apiUrl = url;
 
     _logDebug("API URL is defined: $_apiUrl");
 
@@ -167,7 +171,8 @@ class Aptabase {
     if (opts.initialConsent == true) await instance._ensureLifecycleEvents();
     _startTimer();
 
-    _logInfo("Aptabase initilized!");
+    _ready = true;
+    _logInfo("Aptabase initialized!");
   }
 
   static void _visibilityChanged(bool hidden) {
@@ -193,6 +198,7 @@ class Aptabase {
   }
 
   Future<void> setConsent(bool granted) async {
+    if (!_ready) return;
     if (!granted) _invalidateFlags();
     _enabled = granted;
     final state = granted ? "granted" : "denied";
@@ -220,6 +226,7 @@ class Aptabase {
 
   /// Associates subsequent events with an opaque application account id.
   Future<void> setUserId(String? userId, {bool recordTransition = true}) async {
+    if (!_ready) return;
     final next = _safeAccount(userId) ?? "";
     if (next == _userId && _savedProperties == null) return;
     final emit = recordTransition &&
@@ -266,7 +273,7 @@ class Aptabase {
   }
 
   Future<void> setUserProperty(String name, Object? value) async {
-    if (!_enabled) return;
+    if (!_ready || !_enabled) return;
     final key = _normalizeKey(name);
     final normalized = _normalizeValue(value);
     if (key != null &&
@@ -279,6 +286,7 @@ class Aptabase {
   }
 
   Future<void> removeUserProperty(String name) async {
+    if (!_ready) return;
     final key = _normalizeKey(name);
     if (key != null && _userProperties.remove(key) != null) {
       await _saveProperties();
@@ -287,6 +295,7 @@ class Aptabase {
 
   Future<void> setDefaultEventParameters(
       Map<String, Object?> parameters) async {
+    if (!_ready) return;
     for (final entry in parameters.entries) {
       final key = _normalizeKey(entry.key);
       final value = _normalizeValue(entry.value);
@@ -297,6 +306,7 @@ class Aptabase {
   }
 
   Future<void> resetAnalyticsData() async {
+    if (!_ready) return;
     _invalidateFlags();
     _userId = "";
     _userProperties.clear();
@@ -316,6 +326,7 @@ class Aptabase {
 
   /// Flushes one batch immediately when collection is enabled.
   Future<void> flush() async {
+    if (!_ready) return;
     await Future.wait(_pendingVisibility.toList());
     await _tick("manual");
   }
@@ -326,6 +337,7 @@ class Aptabase {
   /// while consent is denied. Throws when the server rejects the identity or
   /// cannot be reached; keep application defaults for missing keys.
   Future<Map<String, String>> getFeatureFlags() async {
+    if (!_ready) return const {};
     final apiUrl = _apiUrl;
     if (!_enabled || apiUrl == null) return const {};
     final generation = _flagGeneration;
@@ -479,6 +491,7 @@ class Aptabase {
   /// Pass a stable route template, without path values or query parameters.
   Future<void> logScreenView(String screenName,
       {bool automatic = false}) async {
+    if (!_ready) return;
     final name = screenName.split(RegExp(r"[?#]")).first.trim();
     if (name.isEmpty || !_enabled || _lastScreen == name) return;
     if (automatic && !_initOptions.autoCollectLifecycleEvents) return;
@@ -491,6 +504,7 @@ class Aptabase {
     String eventName, [
     Map<String, dynamic>? props,
   ]) async {
+    if (!_ready || !_enabled) return;
     final name = eventName.trim();
     // Consent belongs to setConsent, independently of lifecycle collection.
     if (name == "consent_changed") return;
@@ -852,7 +866,17 @@ class Aptabase {
     }
 
     final normalizedBaseUrl = baseUrl!.replaceFirst(RegExp(r"/+$"), "");
-    return Uri.parse("$normalizedBaseUrl/api/v0/events");
+    final url = Uri.tryParse("$normalizedBaseUrl/api/v0/events");
+    if (url == null ||
+        (url.scheme != "http" && url.scheme != "https") ||
+        url.host.isEmpty ||
+        url.userInfo.isNotEmpty ||
+        url.hasQuery ||
+        url.hasFragment) {
+      _logError("Invalid Aptabase host. Tracking disabled.");
+      return null;
+    }
+    return url;
   }
 
   @visibleForTesting

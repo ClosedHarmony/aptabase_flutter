@@ -68,6 +68,15 @@ void main() async {
 
 `Note:` You need to change your main function to be `async` and call `WidgetsFlutterBinding.ensureInitialized();` before initializing the SDK.
 
+Await `Aptabase.init` before using `Aptabase.instance`. Check
+`Aptabase.isInitialized` for startup success. It stays true when the user
+denies consent. Invalid keys or self-hosted URLs leave the SDK inactive and
+can be corrected before trying again. Use an absolute HTTP or HTTPS host
+without credentials, query or fragment. The first valid configuration wins.
+Concurrent calls share startup and cannot override the initial consent.
+If storage initialization fails, the host can continue. Tracking and state
+changes are ignored and feature flags are empty until the next process start.
+
 Afterward, you can start tracking events with `Aptabase.instance` anywhere in your Dart. Here's an example:
 
 ```dart

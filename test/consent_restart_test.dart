@@ -23,11 +23,19 @@ void main() {
           (jsonDecode(request.body) as List).cast<Map<String, dynamic>>());
       return http.Response("", 202);
     });
-    await Aptabase.init(
+    final startup = Aptabase.init(
         "A-DEV-example",
         const InitOptions(autoCollectLifecycleEvents: false),
         StorageManagerSharedPrefs(),
         client);
+    await Aptabase.init(
+        "A-DEV-example",
+        const InitOptions(initialConsent: true),
+        StorageManagerSharedPrefs(),
+        client);
+    expect(Aptabase.isInitialized, isTrue);
+    await startup;
+    expect(events, isEmpty);
     await Aptabase.instance.setConsent(false);
     expect(events, isEmpty);
     await Aptabase.instance.setConsent(true);
