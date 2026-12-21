@@ -109,6 +109,23 @@ must not be treated as a secret. The server applies the authoritative size,
 shape, and privacy checks because callers can send the ingestion request without
 using this SDK.
 
+## Product analytics API
+
+The client exposes `trackEvent`, `logScreenView`, `setUserId`,
+`setUserProperty`, `removeUserProperty`, `setConsent`, `flush`,
+`resetAnalyticsData`, and `setDefaultEventParameters`.
+
+User properties are stored separately from event parameters, are attached to
+events created after they are set, and are cleared when the account id changes.
+The installation id remains stable across account changes and logout. Sensitive
+property names are ignored by the SDK and rejected by the server.
+
+Lifecycle collection is enabled by default through `InitOptions` and can be
+disabled with `autoCollectLifecycleEvents: false`. The SDK emits `app_open`,
+`first_open`, `app_background`, `app_foreground`, `session_start`, and
+`consent_changed` with `source: automatic`. Application code can still record
+manual `screen_view`, `login`, and `logout` events through the same event model.
+
 ## Preparing for Submission to Apple App Store
 
 When submitting your app to the Apple App Store, you'll need to fill out the `App Privacy` form. You can find all the answers on our [How to fill out the Apple App Privacy when using Aptabase](https://aptabase.com/docs/apple-app-privacy) guide.
