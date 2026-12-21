@@ -95,6 +95,20 @@ A few important notes:
 3. You do not need to await for the `trackEvent` function, it'll run in the background.
 3. Only strings and numbers values are allowed on custom properties
 
+## Event envelope
+
+The fork sends the legacy event fields together with a versioned envelope. Each
+new event has an `eventId`, `eventVersion`, `source`, `consentState`,
+`installationId`, `accountId`, and `systemProps.platform`. `session_start` is
+marked with `source: automatic`, while calls to `trackEvent` use
+`source: manual`. The server derives `received_at` and uses `eventId` for
+bounded duplicate suppression.
+
+`App-Key` is a public client identifier. It routes events to an application and
+must not be treated as a secret. The server applies the authoritative size,
+shape, and privacy checks because callers can send the ingestion request without
+using this SDK.
+
 ## Preparing for Submission to Apple App Store
 
 When submitting your app to the Apple App Store, you'll need to fill out the `App Privacy` form. You can find all the answers on our [How to fill out the Apple App Privacy when using Aptabase](https://aptabase.com/docs/apple-app-privacy) guide.

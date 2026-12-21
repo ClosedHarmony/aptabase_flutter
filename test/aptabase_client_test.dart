@@ -56,6 +56,11 @@ void main() {
     );
     await Aptabase.instance.setEnabled(true);
     await Aptabase.instance.setUserId("opaque-account-id");
+    await Aptabase.instance.setUserProperty("role", "student");
+    await Aptabase.instance.setUserProperty("email", "private@example.test");
+    await Aptabase.instance.setDefaultEventParameters(<String, Object?>{
+      "app_area": "courses",
+    });
     await Aptabase.instance.trackEvent("friend_link_opened", <String, dynamic>{
       "link_id": "campus-home",
       "email": "private@example.test",
@@ -70,10 +75,20 @@ void main() {
     expect(events.first["eventName"], "session_start");
     final event = events.last;
     expect((event["systemProps"] as Map)["installationId"], isNotEmpty);
+    expect((event["systemProps"] as Map)["platform"], isNotEmpty);
     expect(event["sessionId"], isNotEmpty);
     expect(event["eventName"], "friend_link_opened");
+    expect(event["eventId"], isNotEmpty);
+    expect(event["eventVersion"], 1);
+    expect(event["source"], "manual");
+    expect(event["installationId"], isNotEmpty);
+    expect(event["accountId"], "opaque-account-id");
+    expect(event["consentState"], "granted");
     expect((event["props"] as Map)["link_id"], "campus-home");
     expect((event["props"] as Map)["account_id"], "opaque-account-id");
+    expect((event["props"] as Map)["app_area"], "courses");
+    expect((event["userProperties"] as Map)["role"], "student");
+    expect((event["userProperties"] as Map).containsKey("email"), isFalse);
     expect((event["props"] as Map).containsKey("email"), isFalse);
     expect((event["props"] as Map).containsKey("unsupported"), isFalse);
     expect(storage.events, isEmpty);

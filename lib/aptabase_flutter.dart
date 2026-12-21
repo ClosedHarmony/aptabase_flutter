@@ -50,11 +50,18 @@ class Aptabase {
   static var _isTimerRunning = false;
   static var _enabled = true;
   static var _userId = "";
+  static final _userProperties = <String, Object>{};
+  static final _defaultEventParameters = <String, Object>{};
+  static const _eventVersion = 1;
+  static const _eventSource = "manual";
   static var _installationId = "";
   static var _retryAttempts = 0;
   static var _nextRetryAt = DateTime.fromMillisecondsSinceEpoch(0);
   static late final StorageManager _storage;
   static AppLifecycleListener? _listener;
+  static var _firstOpenRecorded = false;
+  static var _consentRecorded = false;
+  static var _lifecycleEventsStarted = false;
 
   static final instance = Aptabase._();
 
@@ -101,9 +108,15 @@ class Aptabase {
     await _loadInstallationId();
     _logDebug("Storage initialized");
 
+    _firstOpenRecorded =
+        await _storage.getMetadata("first_open_recorded") == "true";
+    _consentRecorded = await _storage.getMetadata("consent_recorded") == "true";
     _listener = AppLifecycleListener(
-      onInactive: () => _tick("lifecycle onInactive"),
-      onResume: _startTimer,
+      onInactive: () => unawaited(_recordAutomaticEvent("app_background")),
+      onResume: () {
+        _startTimer();
+        unawaited(_recordAutomaticEvent("app_foreground"));
+      },
     );
 
     await _tick("init");
@@ -116,19 +129,71 @@ class Aptabase {
   ///
   /// Disabling collection also removes events that were waiting for upload.
   Future<void> setEnabled(bool enabled) async {
-    _enabled = enabled;
-    if (!enabled) {
+    await setConsent(enabled);
+  }
+
+  Future<void> setConsent(bool granted) async {
+    final changed = !_consentRecorded || _enabled != granted;
+    _enabled = granted;
+    if (changed) {
+      await _recordConsentEvent(granted);
+      _consentRecorded = true;
+      await _storage.setMetadata("consent_recorded", "true");
+    }
+    if (!granted) {
       await _storage.clear();
       _retryAttempts = 0;
       _nextRetryAt = DateTime.fromMillisecondsSinceEpoch(0);
     } else {
+      await _ensureLifecycleEvents();
       await _tick("enabled");
     }
   }
 
   /// Associates subsequent events with an opaque application account id.
   Future<void> setUserId(String? userId) async {
-    _userId = _redactString(userId) ?? "";
+    final next = _redactString(userId) ?? "";
+    if (next == _userId) return;
+    _userId = next;
+    _userProperties.clear();
+  }
+
+  Future<void> setUserProperty(String name, Object? value) async {
+    final key = _normalizeKey(name);
+    final normalized = _normalizeValue(value);
+    if (key != null && normalized != null && !_isSensitiveKey(key)) {
+      _userProperties[key] = normalized;
+    }
+  }
+
+  Future<void> removeUserProperty(String name) async {
+    final key = _normalizeKey(name);
+    if (key != null) _userProperties.remove(key);
+  }
+
+  Future<void> setDefaultEventParameters(
+      Map<String, Object?> parameters) async {
+    for (final entry in parameters.entries) {
+      final key = _normalizeKey(entry.key);
+      final value = _normalizeValue(entry.value);
+      if (key != null && value != null && !_isSensitiveKey(key)) {
+        _defaultEventParameters[key] = value;
+      }
+    }
+  }
+
+  Future<void> resetAnalyticsData() async {
+    await _storage.clear();
+    _userId = "";
+    _userProperties.clear();
+    _defaultEventParameters.clear();
+    _sessionId = _newSessionId();
+    _trackedSessionId = null;
+    _firstOpenRecorded = false;
+    _consentRecorded = false;
+    _lifecycleEventsStarted = false;
+    await _storage.removeMetadata("first_open_recorded");
+    await _storage.removeMetadata("consent_recorded");
   }
 
   /// Flushes one batch immediately when collection is enabled.
@@ -220,6 +285,7 @@ class Aptabase {
       "isDebug": kDebugMode,
       "installationId": _installationId,
       "osName": sysInfo.osName,
+      "platform": sysInfo.osName.toLowerCase(),
       "osVersion": sysInfo.osVersion,
       "locale": sysInfo.locale,
       "appVersion": sysInfo.appVersion,
@@ -239,6 +305,8 @@ class Aptabase {
       return;
     }
 
+    await _ensureLifecycleEvents();
+
     final normalizedName = eventName.trim();
     if (!RegExp(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$").hasMatch(normalizedName)) {
       _logError("Invalid event name: $eventName");
@@ -252,27 +320,133 @@ class Aptabase {
       await _storage.addEvent(
         "aptabase_${sessionStartTime.microsecondsSinceEpoch}_session_start",
         json.encode({
+          "eventId": _newEventId(),
+          "eventVersion": _eventVersion,
           "timestamp": sessionStartTime.toIso8601String(),
           "sessionId": sessionId,
           "eventName": "session_start",
+          "installationId": _installationId,
+          "accountId": _userId.isEmpty ? null : _userId,
+          "source": "automatic",
+          "consentState": _enabled ? "granted" : "denied",
           "systemProps": systemProps,
           "props": _redactProps(null),
+          "userProperties": _userProperties,
         }),
       );
       _trackedSessionId = sessionId;
     }
     final time = DateTime.now().toUtc();
+    final eventId = _newEventId();
     await _storage.addEvent(
-      "aptabase_${time.microsecondsSinceEpoch}_$normalizedName",
+      "aptabase_${time.microsecondsSinceEpoch}_$eventId",
       json.encode({
+        "eventId": eventId,
+        "eventVersion": _eventVersion,
         "timestamp": time.toIso8601String(),
         "sessionId": sessionId,
         "eventName": normalizedName,
+        "installationId": _installationId,
+        "accountId": _userId.isEmpty ? null : _userId,
+        "source": _eventSource,
+        "consentState": _enabled ? "granted" : "denied",
         "systemProps": systemProps,
-        "props": _redactProps(props),
+        "props": _redactProps({
+          ..._defaultEventParameters,
+          if (props != null) ...props,
+        }),
+        "userProperties": _userProperties,
       }),
     );
     await _tick("trackEvent");
+  }
+
+  static Future<void> _recordAutomaticEvent(
+    String name, [
+    Map<String, Object>? props,
+  ]) async {
+    if (!_enabled || !_initOptions.autoCollectLifecycleEvents) return;
+    final time = DateTime.now().toUtc();
+    final eventId = _newEventId();
+    final systemProps = await instance._systemProps();
+    final key = "aptabase_${time.microsecondsSinceEpoch}_$eventId";
+    await _storage.addEvent(
+      key,
+      json.encode({
+        "eventId": eventId,
+        "eventVersion": _eventVersion,
+        "timestamp": time.toIso8601String(),
+        "sessionId": instance._evalSessionId(),
+        "eventName": name,
+        "installationId": _installationId,
+        "accountId": _userId.isEmpty ? null : _userId,
+        "source": "automatic",
+        "consentState": _enabled ? "granted" : "denied",
+        "systemProps": systemProps,
+        "props": _redactProps(props),
+        "userProperties": _userProperties,
+      }),
+    );
+    await _tick("automatic:$name");
+  }
+
+  static Future<void> _recordConsentEvent(bool granted) async {
+    if (_appKey.isEmpty || _apiUrl == null) return;
+    final time = DateTime.now().toUtc();
+    final eventId = _newEventId();
+    final systemProps = await instance._systemProps();
+    final key = "aptabase_${time.microsecondsSinceEpoch}_$eventId";
+    await _storage.addEvent(
+      key,
+      json.encode({
+        "eventId": eventId,
+        "eventVersion": _eventVersion,
+        "timestamp": time.toIso8601String(),
+        "sessionId": instance._evalSessionId(),
+        "eventName": "consent_changed",
+        "installationId": _installationId,
+        "accountId": _userId.isEmpty ? null : _userId,
+        "source": "automatic",
+        "consentState": granted ? "granted" : "denied",
+        "systemProps": systemProps,
+        "props": {"consent_state": granted ? "granted" : "denied"},
+        "userProperties": <String, Object>{},
+      }),
+    );
+    final result = await _send(<String>[
+      json.encode({
+        "eventId": eventId,
+        "eventVersion": _eventVersion,
+        "timestamp": time.toIso8601String(),
+        "sessionId": instance._evalSessionId(),
+        "eventName": "consent_changed",
+        "installationId": _installationId,
+        "accountId": _userId.isEmpty ? null : _userId,
+        "source": "automatic",
+        "consentState": granted ? "granted" : "denied",
+        "systemProps": systemProps,
+        "props": {"consent_state": granted ? "granted" : "denied"},
+        "userProperties": <String, Object>{},
+      })
+    ]);
+    if (result == _SendResult.success || result == _SendResult.discard) {
+      await _storage.deleteEvents(<String>{key});
+    }
+  }
+
+  Future<void> _ensureLifecycleEvents() async {
+    if (_lifecycleEventsStarted ||
+        !_enabled ||
+        !_initOptions.autoCollectLifecycleEvents) {
+      return;
+    }
+    _lifecycleEventsStarted = true;
+    await _recordAutomaticEvent("app_open");
+    if (!_firstOpenRecorded) {
+      await _recordAutomaticEvent("first_open");
+      _firstOpenRecorded = true;
+      await _storage.setMetadata("first_open_recorded", "true");
+    }
   }
 
   static Future<_SendResult> _send(List<String> events) async {
@@ -362,6 +536,25 @@ class Aptabase {
     final trimmed = value.trim();
     return trimmed.substring(0, trimmed.length.clamp(0, 256));
   }
+
+  static String? _normalizeKey(String key) {
+    final normalized = key.trim();
+    if (!RegExp(r"^[A-Za-z][A-Za-z0-9_.-]{0,39}$").hasMatch(normalized)) {
+      return null;
+    }
+    return normalized;
+  }
+
+  static Object? _normalizeValue(Object? value) {
+    if (value is String) {
+      final trimmed = value.trim();
+      return trimmed.substring(0, trimmed.length.clamp(0, 100));
+    }
+    if (value is num || value is bool) return value;
+    return null;
+  }
+
+  static String _newEventId() => _newSessionId();
 
   /// Returns the API URL for the given region.
   static Uri? _getApiUrl(String region, InitOptions opts) {

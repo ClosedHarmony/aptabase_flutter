@@ -3,7 +3,8 @@ import "package:shared_preferences/shared_preferences.dart";
 
 class StorageManagerSharedPrefs extends StorageManager {
   static const _eventKeyPrefix = "aptabase_";
-  
+  static const _metadataKeyPrefix = "aptabase_metadata_";
+
   final _events = <String, String>{};
   final SharedPreferences? _preferences;
 
@@ -58,5 +59,23 @@ class StorageManagerSharedPrefs extends StorageManager {
     for (final key in keys) {
       await sharedPrefs.remove(key);
     }
+  }
+
+  @override
+  Future<String?> getMetadata(String key) async {
+    final preferences = await _getPreferences();
+    return preferences.getString("$_metadataKeyPrefix$key");
+  }
+
+  @override
+  Future<void> setMetadata(String key, String value) async {
+    final preferences = await _getPreferences();
+    await preferences.setString("$_metadataKeyPrefix$key", value);
+  }
+
+  @override
+  Future<void> removeMetadata(String key) async {
+    final preferences = await _getPreferences();
+    await preferences.remove("$_metadataKeyPrefix$key");
   }
 }
