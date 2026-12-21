@@ -533,6 +533,56 @@ class Aptabase {
     await _track(name, props, false);
   }
 
+  /// Uploads a handled or uncaught error to Aptabase's beta error-reporting
+  /// endpoint. Error reports follow analytics consent and are sent separately
+  /// from the event queue because they have a different server contract.
+  ///
+  /// The SDK sends the error message and stack trace as diagnostic data. The
+  /// Aptabase server applies a second PII sanitization pass before persistence.
+  Future<void> recordError(
+    Object error,
+    StackTrace? stack, {
+    bool fatal = false,
+    String? reason,
+  }) async {
+    if (!_ready || !_enabled || _appKey.isEmpty || _apiUrl == null) return;
+    try {
+      final info = await _systemInfo;
+      final errorUrl = _apiUrl!.replace(path: "/api/v0/error");
+      final response = await _http.post(
+        errorUrl,
+        headers: {
+          "App-Key": _appKey,
+          "Content-Type": "application/json; charset=UTF-8",
+          if (!kIsWeb) "User-Agent": _sdkVersion,
+        },
+        body: jsonEncode({
+          "errorMessage": error.toString(),
+          "errorType": error.runtimeType.toString(),
+          "stackTrace": [
+            if (reason != null && reason.trim().isNotEmpty) reason.trim(),
+            if (stack != null) stack.toString(),
+          ].join("\n"),
+          "timestamp": DateTime.now().toUtc().toIso8601String(),
+          "platform": kIsWeb ? "web" : info.osName,
+          "osName": info.osName,
+          "osVersion": info.osVersion,
+          "appVersion": info.appVersion,
+          "sdkVersion": _sdkVersion,
+          "sessionId": _evalSessionId(),
+          "severity": fatal ? "fatal" : "error",
+          "kind": fatal ? "crash" : "handled",
+          "isDebug": !kReleaseMode,
+        }),
+      );
+      if (response.statusCode >= 300) {
+        _logError("Error report failed with status ${response.statusCode}");
+      }
+    } on Exception catch (e, s) {
+      _logError("Error report exception: $e", e, s);
+    }
+  }
+
   Future<void> _track(
       String normalizedName, Map<String, dynamic>? props, bool automatic,
       {Future<void>? after}) async {

@@ -46,6 +46,7 @@ class _MemoryStorage extends StorageManager {
 
 class _RecordingClient extends http.BaseClient {
   final sent = <Map<String, dynamic>>[];
+  final errors = <Map<String, dynamic>>[];
   http.BaseRequest? request;
   String? body;
 
@@ -53,7 +54,12 @@ class _RecordingClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     this.request = request;
     body = await request.finalize().bytesToString();
-    sent.addAll((jsonDecode(body!) as List).cast<Map<String, dynamic>>());
+    final decoded = jsonDecode(body!);
+    if (request.url.path == "/api/v0/error") {
+      errors.add((decoded as Map).cast<String, dynamic>());
+    } else {
+      sent.addAll((decoded as List).cast<Map<String, dynamic>>());
+    }
     return http.StreamedResponse(Stream<List<int>>.empty(), 202);
   }
 }
@@ -125,6 +131,21 @@ void main() {
     expect((event["props"] as Map).containsKey("email"), isFalse);
     expect((event["props"] as Map).containsKey("unsupported"), isFalse);
     expect(storage.events, isEmpty);
+
+    await Aptabase.instance.recordError(
+      StateError("boom"),
+      StackTrace.fromString("stack"),
+      fatal: true,
+      reason: "startup",
+    );
+    expect(client.request?.url.path, "/api/v0/error");
+    expect(client.errors.single["errorMessage"], contains("boom"));
+    expect(client.errors.single["errorType"], "StateError");
+    expect(client.errors.single["stackTrace"], contains("startup"));
+    expect(client.errors.single["severity"], "fatal");
+    expect(client.errors.single["kind"], "crash");
+    expect(client.errors.single["sessionId"], isNotEmpty);
+    expect(client.errors.single["isDebug"], isTrue);
 
     expect(storage.metadata["user_properties"], contains("student"));
     final pending =

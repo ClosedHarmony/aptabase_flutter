@@ -132,6 +132,14 @@ using this SDK.
 
 ## Product analytics API
 
+`recordError(error, stack, fatal: ..., reason: ...)` uploads a diagnostic error
+to the beta `POST /api/v0/error` endpoint. It follows analytics consent, sends
+the current session and platform metadata, and keeps error reporting separate
+from the product-event queue. The server performs an additional PII sanitization
+pass before storing the message and stack trace. Call it from the host's
+uncaught Flutter and platform error handlers. It returns after the request has
+been attempted and never throws an upload failure into the host application.
+
 The client exposes `trackEvent`, `logScreenView`, `setUserId`,
 `setUserProperty`, `removeUserProperty`, `setConsent`, `flush`,
 `resetAnalyticsData`, and `setDefaultEventParameters`.
