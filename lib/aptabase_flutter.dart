@@ -287,6 +287,39 @@ class Aptabase {
     await _tick("manual");
   }
 
+  /// Returns the feature flags that apply to this installation and account.
+  ///
+  /// Flags are read on demand and are never queued or cached. Nothing is sent
+  /// while consent is denied. Throws when the server rejects the identity or
+  /// cannot be reached; keep application defaults for missing keys.
+  Future<Map<String, String>> getFeatureFlags() async {
+    final apiUrl = _apiUrl;
+    if (!_enabled || apiUrl == null) return const {};
+    final request = http.Request("POST", apiUrl.resolve("feature-flags"))
+      ..headers.addAll({
+        "App-Key": _appKey,
+        "Content-Type": "application/json; charset=UTF-8",
+        if (!kIsWeb) "User-Agent": _sdkVersion,
+      })
+      ..body = jsonEncode({
+        "installationId": _installationId,
+        if (_userId.isNotEmpty) "accountId": _userId,
+      });
+    final response = await _http.send(request);
+    if (response.statusCode != 200) {
+      _logError(
+        "Feature flags failed with status code ${response.statusCode}.",
+      );
+      throw Exception(
+        "Feature flags request failed with status ${response.statusCode}.",
+      );
+    }
+    final flags = jsonDecode(await response.stream.bytesToString()) as List;
+    return {
+      for (final flag in flags) flag["key"] as String: flag["value"] as String,
+    };
+  }
+
   static void _dispose() {
     _timer?.cancel();
     _timer = null;

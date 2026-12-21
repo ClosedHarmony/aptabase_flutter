@@ -119,6 +119,13 @@ The client exposes `trackEvent`, `logScreenView`, `setUserId`,
 `setUserProperty`, `removeUserProperty`, `setConsent`, `flush`,
 `resetAnalyticsData`, and `setDefaultEventParameters`.
 
+`getFeatureFlags()` returns the server's feature flags as a
+`Map<String, String>`. It sends the installation id and, when signed in, the
+opaque account id in a `POST /api/v0/feature-flags` body so the server can
+apply audience overrides. Values are not queued or cached: call it when
+needed, keep application defaults for missing keys, and catch the thrown
+exception when the request fails. Nothing is sent without consent.
+
 User properties are stored separately from event parameters, are attached to
 events created after they are set, and are cleared when the account id changes.
 The installation id remains stable across account changes and logout. Sensitive
