@@ -32,13 +32,20 @@ class SystemInfo {
 
   /// Returns the system information for the current device.
   static Future<SystemInfo> get() async {
-    if (Platform.operatingSystem == "ohos") {
-      return _getOhosInfo();
+    if (!kIsWeb && Platform.operatingSystem == "ohos") {
+      try {
+        return await _getOhosInfo().timeout(const Duration(seconds: 2));
+      } catch (_) {
+        return SystemInfo._(
+            osName: "OpenHarmony",
+            osVersion: "",
+            locale: Platform.localeName,
+            buildNumber: "",
+            appVersion: "");
+      }
     }
 
-    final osInfo = await _getOsInfo();
-
-    final packageInfo = await _getPackageInfo();
+    final (osInfo, packageInfo) = await (_getOsInfo(), _getPackageInfo()).wait;
 
     final osVersion = osInfo.version.length > 100
         ? osInfo.version.substring(0, 100)
@@ -60,7 +67,8 @@ class SystemInfo {
     ({String name, String version}) Function()? fallbackOsInfo,
   }) async {
     try {
-      return await (resolveOsInfo ?? _resolveOsInfo)(DeviceInfoPlugin());
+      return await (resolveOsInfo ?? _resolveOsInfo)(DeviceInfoPlugin())
+          .timeout(const Duration(seconds: 2));
     } catch (_) {
       return (fallbackOsInfo ?? _platformFallbackOsInfo)();
     }
@@ -144,7 +152,8 @@ class SystemInfo {
   static Future<({String version, String buildNumber})>
       _getPackageInfo() async {
     try {
-      final info = await PackageInfo.fromPlatform();
+      final info =
+          await PackageInfo.fromPlatform().timeout(const Duration(seconds: 2));
       return (version: info.version, buildNumber: info.buildNumber);
     } catch (_) {
       return (version: "", buildNumber: "");
@@ -178,6 +187,7 @@ class SystemInfo {
   }
 
   static ({String name, String version}) _platformFallbackOsInfo() {
+    if (kIsWeb) return (name: "Web", version: "");
     if (Platform.isAndroid) {
       return (name: _kAndroidOsName, version: Platform.operatingSystemVersion);
     }

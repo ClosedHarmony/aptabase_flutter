@@ -118,13 +118,25 @@ The client exposes `trackEvent`, `logScreenView`, `setUserId`,
 User properties are stored separately from event parameters, are attached to
 events created after they are set, and are cleared when the account id changes.
 The installation id remains stable across account changes and logout. Sensitive
-property names are ignored by the SDK and rejected by the server.
+property names are ignored by the SDK and rejected by the server. The SDK also
+filters values before storage and rechecks queued properties before upload.
+It excludes strings containing `@`, common mobile and student number formats,
+and recognizable credential patterns. These checks can discard legitimate
+numbers. Only send approved categories and opaque account IDs. Arbitrary
+names and opaque secrets cannot be recognized reliably.
 
 Lifecycle collection is enabled by default through `InitOptions` and can be
 disabled with `autoCollectLifecycleEvents: false`. The SDK emits `app_open`,
 `first_open`, `app_update`, `app_background`, `app_foreground`, `session_start`, and
 `consent_changed` with `source: automatic`. Application code can still record
 manual `screen_view`, `login`, and `logout` events through the same event model.
+
+Set `autoCollectAuthEvents: true` independently of lifecycle collection to
+let `setUserId` emit login and logout. A switch emits logout for the old
+account followed by login for the new account. Repeated IDs and manual
+login/logout calls are ignored in this mode. Use `setUserId(id,
+recordTransition: false)` for session restoration and consent changes.
+The option defaults to false to preserve existing manual event tracking.
 
 Pass the host's consent decision before the first queue flush. Reattach the
 opaque account before setting properties. Up to 25 properties persist locally

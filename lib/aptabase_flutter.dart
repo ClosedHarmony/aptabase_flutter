@@ -65,6 +65,7 @@ class Aptabase {
   static var _lifecycleEventsStarted = false;
   static String? _lastScreen;
   static bool _hidden = false;
+  static final _pendingVisibility = <Future<void>>{};
 
   static final instance = Aptabase._();
 
@@ -143,10 +144,14 @@ class Aptabase {
     if (_hidden == hidden) return;
     _hidden = hidden;
     if (!_enabled) return;
-    unawaited(
+    final pending =
         _recordAutomaticEvent(hidden ? "app_background" : "app_foreground")
             .catchError((Object error, StackTrace stack) {
       _logError("Lifecycle event failed", error, stack);
+    });
+    _pendingVisibility.add(pending);
+    unawaited(pending.whenComplete(() {
+      _pendingVisibility.remove(pending);
     }));
   }
 
@@ -183,14 +188,26 @@ class Aptabase {
   }
 
   /// Associates subsequent events with an opaque application account id.
-  Future<void> setUserId(String? userId) async {
-    final next = _redactString(userId) ?? "";
+  Future<void> setUserId(String? userId, {bool recordTransition = true}) async {
+    final next = _safeAccount(userId) ?? "";
     if (next == _userId && _savedProperties == null) return;
+    final emit = recordTransition &&
+        _enabled &&
+        _initOptions.autoCollectAuthEvents &&
+        next != _userId;
+    // Snapshot the outgoing identity before changing it, without delaying the switch on I/O.
+    final logout =
+        emit && _userId.isNotEmpty ? _track("logout", null, true) : null;
     _userId = next;
     _lastScreen = null;
     _userProperties.clear();
     _restoreProperties();
-    await _saveProperties();
+    final save = _saveProperties();
+    await Future.wait([
+      save,
+      if (logout != null) logout,
+      if (emit && next.isNotEmpty) _track("login", null, true, after: logout),
+    ]);
   }
 
   static void _restoreProperties() {
@@ -265,7 +282,10 @@ class Aptabase {
   }
 
   /// Flushes one batch immediately when collection is enabled.
-  Future<void> flush() => _tick("manual");
+  Future<void> flush() async {
+    await Future.wait(_pendingVisibility.toList());
+    await _tick("manual");
+  }
 
   static void _dispose() {
     _timer?.cancel();
@@ -350,14 +370,16 @@ class Aptabase {
     return _sessionId;
   }
 
+  static final _systemInfo = SystemInfo.get();
+
   Future<Map<String, dynamic>> _systemProps() async {
-    final sysInfo = await SystemInfo.get();
+    final sysInfo = await _systemInfo;
 
     return {
       "isDebug": kDebugMode,
       "installationId": _installationId,
       "osName": sysInfo.osName,
-      "platform": sysInfo.osName.toLowerCase(),
+      "platform": kIsWeb ? "web" : sysInfo.osName.toLowerCase(),
       "osVersion": sysInfo.osVersion,
       "locale": sysInfo.locale,
       "appVersion": sysInfo.appVersion,
@@ -382,6 +404,10 @@ class Aptabase {
     Map<String, dynamic>? props,
   ]) async {
     final name = eventName.trim();
+    if (_initOptions.autoCollectAuthEvents &&
+        (name == "login" || name == "logout")) {
+      return;
+    }
     if (name == "screen_view" && props?["screen_name"] is String) {
       final screen =
           (props!["screen_name"] as String).split(RegExp(r"[?#]")).first.trim();
@@ -403,8 +429,9 @@ class Aptabase {
     await _track(name, props, false);
   }
 
-  Future<void> _track(String normalizedName, Map<String, dynamic>? props,
-      bool automatic) async {
+  Future<void> _track(
+      String normalizedName, Map<String, dynamic>? props, bool automatic,
+      {Future<void>? after}) async {
     if (!_enabled || _appKey.isEmpty || _apiUrl == null) {
       _logInfo("Tracking is disabled!");
 
@@ -418,6 +445,8 @@ class Aptabase {
     final account = _userId.isEmpty ? null : _userId;
     final properties = Map.of(_userProperties);
     final parameters = _redactProps({..._defaultEventParameters, ...?props});
+    if (after != null) await after;
+    if (!_enabled) return;
     await _ensureLifecycleEvents();
     final sessionId = _evalSessionId();
     final systemProps = await _systemProps();
@@ -552,7 +581,7 @@ class Aptabase {
     }
     _lifecycleEventsStarted = true;
     await _recordAutomaticEvent("app_open");
-    final info = await SystemInfo.get();
+    final info = await _systemInfo;
     final release = "${info.appVersion}+${info.buildNumber}";
     final previous = await _storage.getMetadata("app_release");
     if (release != "+" && _enabled) {
@@ -585,7 +614,8 @@ class Aptabase {
           "Content-Type": "application/json; charset=UTF-8",
           if (!kIsWeb) "User-Agent": _sdkVersion,
         },
-        body: jsonEncode(events.map(jsonDecode).toList(growable: false)),
+        body: jsonEncode(
+            events.map(_sanitizeQueuedEvent).toList(growable: false)),
       );
 
       _logDebug("Sending ${events.length} events");
@@ -624,15 +654,38 @@ class Aptabase {
         );
   }
 
-  static Map<String, dynamic> _redactProps(Map<String, dynamic>? props) {
-    final result = <String, dynamic>{
-      if (_userId.isNotEmpty) "account_id": _userId,
-    };
-    if (props == null) return result;
+  static Map<String, dynamic> _sanitizeQueuedEvent(String raw) {
+    final event = jsonDecode(raw) as Map<String, dynamic>;
+    final account = event["accountId"];
+    if (account != null &&
+        (account is! String || _safeAccount(account) == null)) {
+      event.remove("accountId");
+    }
+    for (final field in ["props", "userProperties"]) {
+      if (!event.containsKey(field)) continue;
+      final values = event[field];
+      event[field] = values is Map<String, dynamic>
+          ? _filterProperties(values, field == "props" ? 50 : 25)
+          : <String, dynamic>{};
+    }
+    return event;
+  }
+
+  static Map<String, dynamic> _redactProps(Map<String, dynamic>? props) =>
+      _filterProperties({
+        if (_userId.isNotEmpty) "account_id": _userId,
+        if (props != null)
+          for (final entry in props.entries)
+            if (entry.key.trim() != "account_id") entry.key: entry.value,
+      }, 50);
+
+  static Map<String, dynamic> _filterProperties(
+      Map<String, dynamic> props, int limit) {
+    final result = <String, dynamic>{};
     for (final entry in props.entries) {
-      final key = entry.key.trim();
-      if (!RegExp(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$").hasMatch(key) ||
-          _isSensitiveKey(key)) {
+      if (result.length == limit) break;
+      final key = _normalizeKey(entry.key);
+      if (key == null || _isSensitiveKey(key) || _isPrivate(entry.value)) {
         continue;
       }
       final value = entry.value;
@@ -651,10 +704,24 @@ class Aptabase {
         caseSensitive: false,
       ).hasMatch(key);
 
-  static String? _redactString(String? value) {
-    if (value == null || value.trim().isEmpty) return null;
-    final trimmed = value.trim();
-    return trimmed.substring(0, trimmed.length.clamp(0, 256));
+  static final _privateValue = RegExp(
+    r"@|(?:^|[^a-z0-9-])(?:(?:\+?86[ -]?)?1[3-9][0-9][ -]?[0-9]{4}[ -]?[0-9]{4}|20[0-9]{9,11}|\+[1-9][0-9]{7,14})(?:$|[^a-z0-9])|\bbearer\s+|\beyJ[\w-]+\.[\w-]+\.[\w-]+|(?:token|cookie|sessionid|password|authorization|学号|用户名)\s*[:=：]",
+    caseSensitive: false,
+  );
+
+  static bool _isPrivate(Object? value) => value is String
+      ? _privateValue.hasMatch(value)
+      : value is num &&
+          (!value.isFinite || _privateValue.hasMatch(value.toString()));
+
+  static String? _safeAccount(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null ||
+        !RegExp(r"^[A-Za-z0-9_.:-]{1,128}$").hasMatch(trimmed) ||
+        _isPrivate(trimmed)) {
+      return null;
+    }
+    return trimmed;
   }
 
   static String? _normalizeKey(String key) {
@@ -666,6 +733,7 @@ class Aptabase {
   }
 
   static Object? _normalizeValue(Object? value) {
+    if (_isPrivate(value)) return null;
     if (value is String) {
       final trimmed = value.trim();
       return trimmed.substring(0, trimmed.length.clamp(0, 100));

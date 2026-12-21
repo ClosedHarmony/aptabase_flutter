@@ -36,5 +36,9 @@ void main() {
     expect(
         events.map((event) => event["eventName"]), ["consent_changed", "open"]);
     expect(events.last["installationId"], "stable");
+    await Aptabase.instance.setUserId("account");
+    await Aptabase.instance.trackEvent("login");
+    expect(events.where((e) => e["eventName"] == "login").single["source"],
+        "manual");
   });
 }
