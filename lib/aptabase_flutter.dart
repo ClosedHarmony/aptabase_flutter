@@ -350,6 +350,7 @@ class Aptabase {
       ..body = jsonEncode({
         "installationId": _installationId,
         if (_userId.isNotEmpty) "accountId": _userId,
+        "environment": kReleaseMode ? "production" : "development",
       });
     final response = await _http.send(request);
     if (response.statusCode != 200) {

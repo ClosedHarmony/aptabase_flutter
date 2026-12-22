@@ -45,6 +45,7 @@ void main() {
     final installation = bodies.single["installationId"];
     expect(installation, isNotEmpty);
     expect(bodies.single.containsKey("accountId"), isFalse);
+    expect(bodies.single["environment"], "development");
 
     await sdk.setUserId("opaque-account", recordTransition: false);
     await sdk.getFeatureFlags();
