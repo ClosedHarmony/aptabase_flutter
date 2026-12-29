@@ -1,6 +1,6 @@
 name: aptabase_flutter
 description: "Flutter SDK for Aptabase: Open Source Privacy-First and Simple Analytics for Mobile, Desktop and Web Apps"
-version: 0.5.0
+version: 0.6.0
 homepage: https://aptabase.com
 repository: https://github.com/aptabase/aptabase_flutter
 issue_tracker: https://github.com/aptabase/aptabase_flutter/issues
@@ -18,6 +18,11 @@ dependencies:
   http: ^1.5.0
   crypto: ^3.0.3
   shared_preferences: ^2.3.3
+  tsinbei_rasp:
+    git:
+      url: https://github.com/ClosedHarmony/tsinbei_rasp.git
+      path: tsinbei_rasp
+      ref: v0.1.0
 
 dev_dependencies:
   flutter_test:

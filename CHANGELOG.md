@@ -1,3 +1,7 @@
+## 0.6.0
+
+* Add runtime protection: `Aptabase.instance.rasp` starts the `tsinbei_rasp` detection engine and tracks every finding as a `rasp_<threat>` event (Android, iOS, macOS, Linux, Windows; a no-op on web and OpenHarmony)
+
 ## 0.5.0
 
 * Update `device_info_plus` (11.1.1 up to 13.x) and `package_info_plus` (8.3.1 up to 10.x) with iOS/macOS Swift Package Manager support

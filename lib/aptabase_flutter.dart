@@ -16,9 +16,11 @@ import "package:http/http.dart" as http;
 
 import "package:aptabase_flutter/init_options.dart";
 import "package:aptabase_flutter/random_string.dart";
+import "package:aptabase_flutter/rasp.dart";
 import "package:aptabase_flutter/storage_manager.dart";
 
 export "package:aptabase_flutter/init_options.dart";
+export "package:aptabase_flutter/rasp.dart";
 
 enum _SendResult { disabled, success, discard, tryAgain }
 
@@ -102,6 +104,8 @@ class Aptabase {
   static final _pendingVisibility = <Future<void>>{};
 
   static final instance = Aptabase._();
+  /// Runtime application self-protection, see [AptabaseRasp].
+  static AptabaseRasp get rasp => AptabaseRasp.instance;
 
   /// Initializes the Aptabase SDK with the given appKey.
   static Future<void> init(

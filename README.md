@@ -236,6 +236,41 @@ the funnel. Each arm reports distinct identities, with no significance test.
 Disable the flag to stop new assignments and discard previously resolved
 assignments in your UI. Historical exposure events remain queryable.
 
+## Runtime protection (RASP)
+
+`Aptabase.instance.rasp` starts an on-device detection engine and tracks every
+finding as an event, so tamper, hook, root and debugger signals sit next to the
+analytics they belong to: same session id, same device id, same consent gate.
+The engine is [tsinbei_rasp](https://github.com/ClosedHarmony/tsinbei_rasp),
+a RASP SDK with a Rust detection core.
+
+```dart
+import 'package:aptabase_flutter/aptabase_flutter.dart';
+
+await Aptabase.instance.init("<YOUR_APP_KEY>");
+await Aptabase.instance.rasp.start(
+  RaspConfig(
+    androidConfig: AndroidConfig(packageName: "...", certificateHashes: ["..."]),
+    iosConfig: IOSConfig(appBundleIds: ["..."], appTeamId: "..."),
+  ),
+);
+Aptabase.instance.rasp.events.listen((event) {
+  debugPrint("${event.threat.name}: ${event.reason}");
+});
+```
+
+Each finding is tracked as `rasp_<threat>` with string properties `reason`,
+`severity` (`info`, `warning` or `critical`), `stage` and the finding's own
+details. Forwarding goes through `Aptabase.instance.trackEvent`, so nothing
+leaves the device before consent is granted; detection itself is local and
+keeps running. A finding with the same threat, reason and details is tracked
+once per `repeatInterval` (30 minutes by default).
+
+The engine runs on Android, iOS, macOS, Linux and Windows. On web and
+OpenHarmony `start` is a no-op that logs once. `Aptabase.instance.rasp.stop()`
+stops forwarding; pass `stopEngine: true` to stop detection too.
+`attachListener` keeps the freeRASP-style callback API on the same engine.
+
 ## Preparing for Submission to Apple App Store
 
 When submitting your app to the Apple App Store, you'll need to fill out the `App Privacy` form. You can find all the answers on our [How to fill out the Apple App Privacy when using Aptabase](https://aptabase.com/docs/apple-app-privacy) guide.
