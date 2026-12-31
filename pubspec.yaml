@@ -22,7 +22,7 @@ dependencies:
     git:
       url: https://github.com/ClosedHarmony/tsinbei_rasp.git
       path: tsinbei_rasp
-      ref: 5ca6954fce267b2c61cccf53eec8c73b3293308d
+      ref: c4790cfccec27e4fee6c7035a4e52512a72e9b48
 
 dev_dependencies:
   flutter_test:

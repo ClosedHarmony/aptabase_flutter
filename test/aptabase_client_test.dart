@@ -1,4 +1,5 @@
 import "dart:convert";
+import "dart:io";
 
 import "package:aptabase_flutter/aptabase_flutter.dart";
 import "package:aptabase_flutter/storage_manager.dart";
@@ -124,12 +125,22 @@ void main() {
       expect(event["userProperties"], isEmpty);
       expect(event["props"].containsKey("account_id"), isFalse);
       expect(event["props"].containsKey("customer"), isFalse);
+      if (event["eventName"] == "security_engine_health") {
+        expect(event["props"]["platform"], Platform.operatingSystem);
+      }
     }
     expect(
         client.sent.any((e) =>
             e["eventName"] == "security_engine_health" &&
             e["props"]["state"] == "findings"),
         isTrue);
+    const output = String.fromEnvironment("RASP_BATCH_FILE");
+    if (output.isNotEmpty) {
+      final batch = client.sent.where((e) =>
+          e["eventName"] == "rasp_appIntegrity" ||
+          e["eventName"] == "security_engine_health");
+      await File(output).writeAsString(jsonEncode(batch.toList()));
+    }
   }, skip: !const bool.fromEnvironment("RASP_NATIVE"));
 
   test("uses the SDK queue, consent, identity and Aptabase protocol", () async {

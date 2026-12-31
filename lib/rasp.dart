@@ -21,6 +21,7 @@ import "dart:async";
 import "package:aptabase_flutter/aptabase_flutter.dart";
 import "package:flutter/foundation.dart";
 import "package:tsinbei_rasp/tsinbei_rasp.dart";
+import "package:universal_io/io.dart" show Platform;
 
 export "package:tsinbei_rasp/tsinbei_rasp.dart"
     show
@@ -150,7 +151,7 @@ class AptabaseRasp {
       await _track("security_engine_health", {
         "state": state.name,
         "source": "client",
-        "platform": kIsWeb ? "web" : defaultTargetPlatform.name,
+        "platform": kIsWeb ? "web" : Platform.operatingSystem,
         "adapter": _engine.adapter,
         "fresh": _engine.isFresh ? "yes" : "no",
       });
