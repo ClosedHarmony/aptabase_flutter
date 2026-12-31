@@ -282,6 +282,12 @@ stops forwarding; pass `stopEngine: true` to stop detection too.
 
 使用 `Aptabase.init` 初始化，建议显式设置 `initialConsent: false`。用 `Aptabase.rasp.start(config)` 启动本地检测，`health` 查询当前状态，`healthChanges` 订阅变化。用户同意后调用 `Aptabase.instance.setConsent(true)`，仅转发后续事件。原始详情和证书链不进入分析队列。`await Aptabase.rasp.stop(stopEngine: true)` 同时停止转发和检测。服务端授权须独立验证设备证据。
 
+### Live Windows integration test
+
+From a local [Aptabase checkout](https://github.com/ClosedHarmony/aptabase), run `./tests/rasp-live.ps1 -FlutterSdk ../aptabase_flutter` in PowerShell 7 with Flutter and Docker Linux containers. The script creates a disposable app on localhost port 3000 and supplies the development key to `test/rasp_live_test.dart`. The test uses an intentionally incorrect executable hash and checks the actual Dashboard response. Package metadata and preferences use Flutter test fixtures.
+
+在 Windows x64 上，从 Aptabase 服务端仓库运行 `./tests/rasp-live.ps1 -FlutterSdk ../aptabase_flutter`。脚本创建隔离服务并分配临时开发密钥。测试使用模拟的应用元数据和偏好存储，通过真实 DLL、HTTP、ClickHouse 和 Dashboard 查询验证错误哈希告警。无需生产密钥。
+
 ## Preparing for Submission to Apple App Store
 
 When submitting your app to the Apple App Store, you'll need to fill out the `App Privacy` form. You can find all the answers on our [How to fill out the Apple App Privacy when using Aptabase](https://aptabase.com/docs/apple-app-privacy) guide.
