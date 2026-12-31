@@ -83,6 +83,8 @@ class AptabaseRasp {
           issueChallenge: issueChallenge,
           verifyOnServer: verifyOnServer);
   bool get isFresh => _engine.isFresh;
+  /// Local report count including degraded scans. Does not imply a clean scan.
+  int get scanReports => _engine.scanReports;
   DateTime? get lastCompletedAt => _engine.lastCompletedAt;
   Stream<RaspHealth> get healthChanges => _engine.healthChanges;
   final Map<String, DateTime> _lastSent = {};

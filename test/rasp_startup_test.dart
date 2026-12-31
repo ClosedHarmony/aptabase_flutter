@@ -26,6 +26,7 @@ void main() {
     expect(states, [RaspHealth.scanning, expected]);
     expect(rasp.health, expected);
     expect(rasp.isRunning, isFalse);
+    expect(rasp.scanReports, 0);
     expect(rasp.isFresh, isFalse);
     expect(rasp.lastCompletedAt, isNull);
   }, skip: !kIsWeb && !native && !const bool.fromEnvironment("RASP_MISSING"));
