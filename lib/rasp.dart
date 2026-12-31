@@ -62,6 +62,25 @@ class AptabaseRasp {
   bool _running = false;
   int _generation = 0;
   RaspHealth get health => _engine.health;
+  String get adapter => _engine.adapter;
+
+  /// Send proofs directly to the host verifier, outside the analytics queue.
+  Future<T> attestAndroid<T>({
+    required Future<Uint8List> Function() issueChallenge,
+    required Future<T> Function(List<Uint8List> chain) verifyOnServer,
+  }) =>
+      _engine.attestAndroid(
+          issueChallenge: issueChallenge, verifyOnServer: verifyOnServer);
+
+  Future<T> attestApple<T>({
+    String? keyId,
+    required Future<Uint8List> Function() issueChallenge,
+    required Future<T> Function(String keyId, Uint8List proof) verifyOnServer,
+  }) =>
+      _engine.attestApple(
+          keyId: keyId,
+          issueChallenge: issueChallenge,
+          verifyOnServer: verifyOnServer);
   bool get isFresh => _engine.isFresh;
   DateTime? get lastCompletedAt => _engine.lastCompletedAt;
   Stream<RaspHealth> get healthChanges => _engine.healthChanges;
@@ -76,7 +95,7 @@ class AptabaseRasp {
 
   /// Starts detection and forwarding.
   ///
-  /// [repeatInterval] throttles a finding whose (threat, reason, details) key was already
+  /// [repeatInterval] throttles a finding whose (threat, severity, reason) key was already
   /// sent within that window; the first occurrence is always sent. Pass [Duration.zero] to
   /// forward every periodic re-report. Unsupported platforms remain inactive.
   Future<void> start(

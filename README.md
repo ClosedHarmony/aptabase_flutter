@@ -269,6 +269,10 @@ opts in. Only future events enter the existing offline queue and retry policy.
 The default repeat window is 30 minutes per threat, severity and reason.
 `security_engine_health` records state transitions separately from findings.
 
+Security events share session and installation IDs with analytics. They omit account IDs, user properties and default event parameters. `Aptabase.rasp.attestAndroid` and `Aptabase.rasp.attestApple` pass evidence to your own server callback outside analytics consent and delivery. Obtain any required permission before starting these calls. See the [independent verifier](https://github.com/ClosedHarmony/tsinbei_rasp/tree/main/verifier) for challenge handling and validation limits.
+
+安全事件沿用会话和安装标识，不自动附加账号、用户属性或默认事件参数。`Aptabase.rasp.attestAndroid` 和 `Aptabase.rasp.attestApple` 通过宿主回调直接提交证明，不经过分析队列。调用前由宿主处理必要的授权和隐私告知。
+
 Check the [native build matrix](https://github.com/ClosedHarmony/tsinbei_rasp) before packaging.
 Web remains unsupported. `Aptabase.rasp.stop()`
 stops forwarding; pass `stopEngine: true` to stop detection too.

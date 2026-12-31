@@ -100,6 +100,9 @@ void main() {
     expect(client.sent.where((e) => e["eventName"] == "rasp_appIntegrity"),
         isEmpty,
         reason: "A finding collected before consent must not be replayed");
+    await Aptabase.instance.setUserId("account-private");
+    await Aptabase.instance.setUserProperty("role", "private");
+    await Aptabase.instance.setDefaultEventParameters({"customer": "private"});
     client.offline = true;
     await Aptabase.rasp.start(config);
     await Future<void>.delayed(Duration.zero);
@@ -113,6 +116,15 @@ void main() {
         e["props"]["reason"] == "binary_hash_mismatch");
     expect(finding["props"]["reason"], "binary_hash_mismatch");
     expect(finding["props"].containsKey("actual"), isFalse);
+    expect(Aptabase.rasp.adapter, "ffi");
+    for (final event in client.sent.where((e) =>
+        e["eventName"].toString().startsWith("rasp_") ||
+        e["eventName"] == "security_engine_health")) {
+      expect(event["accountId"], isNull);
+      expect(event["userProperties"], isEmpty);
+      expect(event["props"].containsKey("account_id"), isFalse);
+      expect(event["props"].containsKey("customer"), isFalse);
+    }
     expect(
         client.sent.any((e) =>
             e["eventName"] == "security_engine_health" &&

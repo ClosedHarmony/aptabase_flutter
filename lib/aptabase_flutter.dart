@@ -71,6 +71,7 @@ class Aptabase {
   static Timer? _timer;
   static var _isTimerRunning = false;
   static var _enabled = false;
+  static int _consentGeneration = 0;
   static Future<void>? _startup;
   static bool _ready = false;
 
@@ -105,6 +106,7 @@ class Aptabase {
   static final _pendingVisibility = <Future<void>>{};
 
   static final instance = Aptabase._();
+
   /// Runtime application self-protection, see [AptabaseRasp].
   static AptabaseRasp get rasp => AptabaseRasp.instance;
 
@@ -206,7 +208,10 @@ class Aptabase {
   Future<void> setConsent(bool granted) async {
     if (!_ready) return;
     if (!granted) _invalidateFlags();
-    if (_enabled != granted) rasp.consentChanged(granted);
+    if (_enabled != granted) {
+      _consentGeneration++;
+      rasp.consentChanged(granted);
+    }
     _enabled = granted;
     final state = granted ? "granted" : "denied";
     final changed =
@@ -605,15 +610,21 @@ class Aptabase {
       _logError("Invalid event name");
       return;
     }
+    final consent = _consentGeneration;
+    final security = normalizedName.startsWith("rasp_") ||
+        normalizedName == "security_engine_health";
     final account = _userId.isEmpty ? null : _userId;
     final properties = Map.of(_userProperties);
-    final parameters = _redactProps({..._defaultEventParameters, ...?props});
+    final parameters = security
+        ? _filterProperties(props ?? {}, 50)
+        : _redactProps({..._defaultEventParameters, ...?props});
     if (after != null) await after;
-    if (!_enabled) return;
+    if (!_enabled || consent != _consentGeneration) return;
     await _ensureLifecycleEvents();
+    if (!_enabled || consent != _consentGeneration) return;
     final sessionId = _evalSessionId();
     final systemProps = await _systemProps();
-    if (!_enabled) return;
+    if (!_enabled || consent != _consentGeneration) return;
     if (_initOptions.autoCollectLifecycleEvents &&
         _trackedSessionId != sessionId) {
       _trackedSessionId = sessionId;
@@ -636,7 +647,7 @@ class Aptabase {
         }),
       );
     }
-    if (!_enabled) return;
+    if (!_enabled || consent != _consentGeneration) return;
     final time = DateTime.now().toUtc();
     final eventId = _newEventId();
     await _storage.addEvent(
@@ -648,12 +659,12 @@ class Aptabase {
         "sessionId": sessionId,
         "eventName": normalizedName,
         "installationId": _installationId,
-        "accountId": account,
+        "accountId": security ? null : account,
         "source": automatic ? "automatic" : _eventSource,
         "consentState": _enabled ? "granted" : "denied",
         "systemProps": systemProps,
         "props": parameters,
-        "userProperties": properties,
+        "userProperties": security ? <String, Object>{} : properties,
       }),
     );
     await _tick("trackEvent");
