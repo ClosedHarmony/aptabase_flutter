@@ -17,3 +17,10 @@ jobs:
           $dir = ([Uri]$pkg.rootUri).LocalPath
           $env:PATH = "$dir/prebuilt/x64;$env:PATH"
           flutter test --no-pub --dart-define=RASP_NATIVE=true test/aptabase_client_test.dart
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Push-Location example
+          flutter build windows --debug --dart-define=RASP_DESKTOP=true
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $actual = Get-FileHash build/windows/x64/runner/Debug/rasp_core.dll
+          if ($actual.Hash -ne (Get-FileHash "$dir/prebuilt/x64/rasp_core.dll").Hash) { throw 'Unexpected bundled RASP library' }
+          flutter build web

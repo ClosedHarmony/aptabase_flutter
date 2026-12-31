@@ -50,7 +50,7 @@ final class Experiment {
 class Aptabase {
   Aptabase._();
 
-  static const _sdkVersion = "aptabase_flutter@0.5.0";
+  static const _sdkVersion = "aptabase_flutter@0.6.1-dev.1";
   static const _sessionTimeout = Duration(hours: 1);
 
   static const Map<String, String> _hosts = {

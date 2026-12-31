@@ -238,6 +238,8 @@ assignments in your UI. Historical exposure events remain queryable.
 
 ## Runtime protection (RASP)
 
+Run `flutter run -d windows --dart-define=RASP_DESKTOP=true` in `example` for the desktop health display. After changing the Git pin, regenerate plugin links with `flutter clean` and `flutter pub get` in the host. Windows CI checks the bundled DLL against the pinned package.
+
 `Aptabase.rasp` starts an on-device detection engine and tracks each distinct
 finding as an event, so tamper, hook, root and debugger signals sit next to the
 analytics they belong to: same session id, same device id, same consent gate.

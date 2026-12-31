@@ -62,6 +62,8 @@ class AptabaseRasp {
   bool _running = false;
   int _generation = 0;
   RaspHealth get health => _engine.health;
+  bool get isFresh => _engine.isFresh;
+  DateTime? get lastCompletedAt => _engine.lastCompletedAt;
   Stream<RaspHealth> get healthChanges => _engine.healthChanges;
   final Map<String, DateTime> _lastSent = {};
   Duration _repeatInterval = const Duration(minutes: 30);
@@ -129,7 +131,9 @@ class AptabaseRasp {
       await _track("security_engine_health", {
         "state": state.name,
         "source": "client",
-        "platform": kIsWeb ? "web" : defaultTargetPlatform.name
+        "platform": kIsWeb ? "web" : defaultTargetPlatform.name,
+        "adapter": _engine.adapter,
+        "fresh": _engine.isFresh ? "yes" : "no",
       });
     } on Object {
       debugPrint("AptabaseRasp: health event unavailable");

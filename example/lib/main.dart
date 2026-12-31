@@ -16,6 +16,9 @@ void main() async {
   );
 
   runApp(const MyApp());
+  if (const bool.fromEnvironment('RASP_DESKTOP')) {
+    await Aptabase.rasp.start(RaspConfig());
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -144,6 +147,12 @@ class _MyHomePageState extends State<MyHomePage> {
           // wireframe for each widget.
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
+            if (const bool.fromEnvironment('RASP_DESKTOP'))
+              StreamBuilder<RaspHealth>(
+                stream: Aptabase.rasp.healthChanges,
+                initialData: Aptabase.rasp.health,
+                builder: (_, state) => Text(state.requireData.name),
+              ),
             const Text(
               'You have pushed the button this many times:',
             ),
