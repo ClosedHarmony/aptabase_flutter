@@ -284,6 +284,10 @@ stops forwarding; pass `stopEngine: true` to stop detection too.
 
 ### Live Windows integration test
 
+After `await Aptabase.rasp.start(config)`, check `health` and `isRunning`. On OHOS and desktop, missing native libraries and rejected initialization leave `isRunning` false with `failed` health. Unsupported platforms report `unsupported`. A degraded scan can still deliver findings.
+
+等待 `Aptabase.rasp.start(config)` 后检查 `health` 和 `isRunning`。OHOS 和桌面端缺少原生库或初始化失败时，宿主可继续启动，状态为 `failed`，`isRunning` 为 `false`。未适配的平台返回 `unsupported`。`degraded` 状态下仍可能收到风险事件。
+
 From a local [Aptabase checkout](https://github.com/ClosedHarmony/aptabase), run `./tests/rasp-live.ps1 -FlutterSdk ../aptabase_flutter` in PowerShell 7 with Flutter and Docker Linux containers. The script creates a disposable app on localhost port 3000 and supplies the development key to `test/rasp_live_test.dart`. The test uses an intentionally incorrect executable hash and checks the actual Dashboard response. Package metadata and preferences use Flutter test fixtures.
 
 在 Windows x64 上，从 Aptabase 服务端仓库运行 `./tests/rasp-live.ps1 -FlutterSdk ../aptabase_flutter`。脚本创建隔离服务并分配临时开发密钥。测试使用模拟的应用元数据和偏好存储，通过真实 DLL、HTTP、ClickHouse 和 Dashboard 查询验证错误哈希告警。无需生产密钥。

@@ -11,12 +11,14 @@ jobs:
         with:
           channel: stable
       - run: flutter test
+      - run: flutter test --no-pub --dart-define=RASP_MISSING=true test/rasp_startup_test.dart
+      - run: flutter test --no-pub --platform chrome test/rasp_startup_test.dart
       - shell: pwsh
         run: |
           $pkg = (Get-Content .dart_tool/package_config.json -Raw | ConvertFrom-Json).packages | Where-Object name -eq tsinbei_rasp
           $dir = ([Uri]$pkg.rootUri).LocalPath
           $env:PATH = "$dir/prebuilt/x64;$env:PATH"
-          flutter test --no-pub --dart-define=RASP_NATIVE=true test/aptabase_client_test.dart
+          flutter test --no-pub --dart-define=RASP_NATIVE=true test/aptabase_client_test.dart test/rasp_startup_test.dart
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Push-Location example
           flutter build windows --debug --dart-define=RASP_DESKTOP=true

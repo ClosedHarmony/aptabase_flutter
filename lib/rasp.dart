@@ -96,6 +96,8 @@ class AptabaseRasp {
 
   /// Starts detection and forwarding.
   ///
+  /// Check [health] before relying on a scan. Unsupported or failed engine
+  /// starts leave [isRunning] false and preserve the engine's diagnostic state.
   /// [repeatInterval] throttles a finding whose (threat, severity, reason) key was already
   /// sent within that window; the first occurrence is always sent. Pass [Duration.zero] to
   /// forward every periodic re-report. Unsupported platforms remain inactive.
@@ -112,7 +114,12 @@ class AptabaseRasp {
       _started = true;
       consentChanged(!identical(this, instance) || Aptabase.trackingEnabled);
       await (_start ?? _engine.start)(config);
-      if (generation == _generation) _running = true;
+      if (generation != _generation) return;
+      if (health == RaspHealth.failed || health == RaspHealth.unsupported) {
+        await stop();
+        return;
+      }
+      _running = true;
     } on UnsupportedPlatformException catch (e) {
       if (generation == _generation) await stop();
       debugPrint(

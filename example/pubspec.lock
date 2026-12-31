@@ -544,8 +544,8 @@ packages:
     dependency: transitive
     description:
       path: tsinbei_rasp
-      ref: a155643843e5101b367d937a95646223e4c77c03
-      resolved-ref: a155643843e5101b367d937a95646223e4c77c03
+      ref: cbb97bdd854c60eb4468b56206d430640eb2f06d
+      resolved-ref: cbb97bdd854c60eb4468b56206d430640eb2f06d
       url: "https://github.com/ClosedHarmony/tsinbei_rasp.git"
     source: git
     version: "0.2.0-dev.1"
