@@ -35,9 +35,16 @@ void main() {
         null,
         client);
     addTearDown(() => Aptabase.rasp.stop(stopEngine: true));
+    // The native ABI takes u16 ports. Reject the first configuration, then
+    // recover in the same analytics session without resetting the SDK.
+    await Aptabase.rasp.start(RaspConfig(
+        desktopConfig: const DesktopConfig(extraHookPorts: [65536])));
+    expect(Aptabase.rasp.health, RaspHealth.failed);
+    expect(Aptabase.rasp.isRunning, isFalse);
     await Aptabase.rasp.start(
         RaspConfig(desktopConfig: DesktopConfig(expectedBinaryHash: "0" * 64)));
     expect(Aptabase.rasp.health, RaspHealth.findings);
+    expect(Aptabase.rasp.isRunning, isTrue);
     await Future<void>.delayed(const Duration(milliseconds: 1500));
     await Aptabase.instance.flush();
     final result = File.fromUri(File(keyFile).uri.resolve("result.json"));
