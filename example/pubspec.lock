@@ -7,7 +7,7 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "0.6.0"
+    version: "0.6.1-dev.1"
   args:
     dependency: transitive
     description:
@@ -544,11 +544,11 @@ packages:
     dependency: transitive
     description:
       path: tsinbei_rasp
-      ref: "v0.1.0"
-      resolved-ref: "463c780a82d8bc48bbc42784989d9e69c68de6d3"
+      ref: "44c98b1dc1696efdc370744720bda4126af66650"
+      resolved-ref: "44c98b1dc1696efdc370744720bda4126af66650"
       url: "https://github.com/ClosedHarmony/tsinbei_rasp.git"
     source: git
-    version: "0.1.0"
+    version: "0.2.0-dev.1"
   typed_data:
     dependency: transitive
     description:

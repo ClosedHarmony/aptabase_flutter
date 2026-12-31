@@ -45,6 +45,7 @@ class _MemoryStorage extends StorageManager {
 }
 
 class _RecordingClient extends http.BaseClient {
+  bool offline = false;
   final sent = <Map<String, dynamic>>[];
   final errors = <Map<String, dynamic>>[];
   http.BaseRequest? request;
@@ -54,6 +55,7 @@ class _RecordingClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     this.request = request;
     body = await request.finalize().bytesToString();
+    if (offline) return http.StreamedResponse(const Stream.empty(), 429);
     final decoded = jsonDecode(body!);
     if (request.url.path == "/api/v0/error") {
       errors.add((decoded as Map).cast<String, dynamic>());
@@ -66,6 +68,57 @@ class _RecordingClient extends http.BaseClient {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test("default RASP forwards a real native finding only with consent",
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    PackageInfo.setMockInitialValues(
+        appName: "Native",
+        packageName: "test",
+        version: "1.0",
+        buildNumber: "1",
+        buildSignature: "");
+    final client = _RecordingClient();
+    final storage = _MemoryStorage();
+    await Aptabase.init(
+        "A-SH-1234567890",
+        const InitOptions(
+            host: "https://telemetry.example.test",
+            tickDuration: Duration(hours: 1),
+            initialConsent: false),
+        storage,
+        client);
+    final config =
+        RaspConfig(desktopConfig: DesktopConfig(expectedBinaryHash: "0" * 64));
+    addTearDown(() => Aptabase.rasp.stop(stopEngine: true));
+    expect(Aptabase.trackingEnabled, isFalse);
+    await Aptabase.rasp.start(config);
+    expect(Aptabase.rasp.health, RaspHealth.findings);
+    expect(storage.events.where((e) => e.value.contains("rasp_appIntegrity")),
+        isEmpty);
+    await Aptabase.instance.setConsent(true);
+    expect(client.sent.where((e) => e["eventName"] == "rasp_appIntegrity"),
+        isEmpty,
+        reason: "A finding collected before consent must not be replayed");
+    client.offline = true;
+    await Aptabase.rasp.start(config);
+    await Future<void>.delayed(Duration.zero);
+    expect(storage.events.any((e) => e.value.contains("binary_hash_mismatch")),
+        isTrue);
+    client.offline = false;
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+    await Aptabase.instance.flush();
+    final finding = client.sent.singleWhere((e) =>
+        e["eventName"] == "rasp_appIntegrity" &&
+        e["props"]["reason"] == "binary_hash_mismatch");
+    expect(finding["props"]["reason"], "binary_hash_mismatch");
+    expect(finding["props"].containsKey("actual"), isFalse);
+    expect(
+        client.sent.any((e) =>
+            e["eventName"] == "security_engine_health" &&
+            e["props"]["state"] == "findings"),
+        isTrue);
+  }, skip: !const bool.fromEnvironment("RASP_NATIVE"));
 
   test("uses the SDK queue, consent, identity and Aptabase protocol", () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -166,5 +219,5 @@ void main() {
     await Aptabase.instance.setEnabled(false);
     await Aptabase.instance.logScreenView("/private");
     expect(client.sent.last["consentState"], "denied");
-  });
+  }, skip: const bool.fromEnvironment("RASP_NATIVE"));
 }

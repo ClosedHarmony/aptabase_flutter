@@ -76,6 +76,7 @@ class Aptabase {
 
   /// True after successful startup, including when consent is denied.
   static bool get isInitialized => _ready;
+  static bool get trackingEnabled => _ready && _enabled;
   // A sign-out or withdrawal invalidates requests even if the user returns.
   static int _flagGeneration = 0;
   static final _exposures = <String>{};
@@ -176,6 +177,7 @@ class Aptabase {
     _startTimer();
 
     _ready = true;
+    rasp.consentChanged(_enabled);
     _logInfo("Aptabase initialized!");
   }
 
@@ -204,6 +206,7 @@ class Aptabase {
   Future<void> setConsent(bool granted) async {
     if (!_ready) return;
     if (!granted) _invalidateFlags();
+    if (_enabled != granted) rasp.consentChanged(granted);
     _enabled = granted;
     final state = granted ? "granted" : "denied";
     final changed =

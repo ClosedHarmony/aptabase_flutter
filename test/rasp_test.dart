@@ -5,7 +5,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:tsinbei_rasp/tsinbei_rasp.dart";
 
 void main() {
-  RaspEvent event(String reason, {Map<String, String> details = const {}}) => RaspEvent(
+  RaspEvent event(String reason, {Map<String, String> details = const {}}) =>
+      RaspEvent(
         threat: Threat.debug,
         severity: RaspSeverity.critical,
         reason: reason,
@@ -14,7 +15,8 @@ void main() {
         stage: "fast",
       );
 
-  test("forwards every detection as rasp_<threat> with flat properties", () async {
+  test("forwards every detection as rasp_<threat> with flat properties",
+      () async {
     final sent = <String>[];
     final controller = StreamController<RaspEvent>();
     final rasp = AptabaseRasp(
@@ -31,7 +33,27 @@ void main() {
     expect(sent.single, startsWith("rasp_debug "));
     expect(sent.single, contains("reason: tracer_pid"));
     expect(sent.single, contains("severity: critical"));
-    expect(sent.single, contains("tracerPid: 42"));
+    expect(sent.single, isNot(contains("tracerPid")));
+    expect(sent.single, contains("source: client"));
+  });
+
+  test(
+      "subscribes before synchronous findings and cleans up after startup failure",
+      () async {
+    final controller = StreamController<RaspEvent>.broadcast(sync: true);
+    final sent = <String>[];
+    final rasp = AptabaseRasp(
+        events: controller.stream,
+        start: (_) async {
+          controller.add(event("initial"));
+          throw StateError("startup failed");
+        },
+        track: (name, _) async => sent.add(name));
+    await expectLater(rasp.start(RaspConfig()), throwsStateError);
+    expect(sent, ["rasp_debug"]);
+    expect(controller.hasListener, isFalse);
+    expect(rasp.isRunning, isFalse);
+    await controller.close();
   });
 
   test("throttles repeated findings but always sends the first one", () async {

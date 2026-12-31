@@ -1,0 +1,19 @@
+name: RASP integration
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter test
+      - shell: pwsh
+        run: |
+          $pkg = (Get-Content .dart_tool/package_config.json -Raw | ConvertFrom-Json).packages | Where-Object name -eq tsinbei_rasp
+          $dir = ([Uri]$pkg.rootUri).LocalPath
+          $env:PATH = "$dir/prebuilt/x64;$env:PATH"
+          flutter test --no-pub --dart-define=RASP_NATIVE=true test/aptabase_client_test.dart

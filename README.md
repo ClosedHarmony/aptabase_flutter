@@ -238,7 +238,7 @@ assignments in your UI. Historical exposure events remain queryable.
 
 ## Runtime protection (RASP)
 
-`Aptabase.instance.rasp` starts an on-device detection engine and tracks every
+`Aptabase.rasp` starts an on-device detection engine and tracks each distinct
 finding as an event, so tamper, hook, root and debugger signals sit next to the
 analytics they belong to: same session id, same device id, same consent gate.
 The engine is [tsinbei_rasp](https://github.com/ClosedHarmony/tsinbei_rasp),
@@ -247,29 +247,34 @@ a RASP SDK with a Rust detection core.
 ```dart
 import 'package:aptabase_flutter/aptabase_flutter.dart';
 
-await Aptabase.instance.init("<YOUR_APP_KEY>");
-await Aptabase.instance.rasp.start(
+await Aptabase.init("<YOUR_APP_KEY>", const InitOptions(initialConsent: false));
+Aptabase.rasp.healthChanges.listen((health) => debugPrint(health.name));
+await Aptabase.rasp.start(
   RaspConfig(
     androidConfig: AndroidConfig(packageName: "...", certificateHashes: ["..."]),
     iosConfig: IOSConfig(appBundleIds: ["..."], appTeamId: "..."),
   ),
 );
-Aptabase.instance.rasp.events.listen((event) {
+Aptabase.rasp.events.listen((event) {
   debugPrint("${event.threat.name}: ${event.reason}");
 });
 ```
 
 Each finding is tracked as `rasp_<threat>` with string properties `reason`,
-`severity` (`info`, `warning` or `critical`), `stage` and the finding's own
-details. Forwarding goes through `Aptabase.instance.trackEvent`, so nothing
-leaves the device before consent is granted; detection itself is local and
-keeps running. A finding with the same threat, reason and details is tracked
-once per `repeatInterval` (30 minutes by default).
+`severity` (`info`, `warning` or `critical`), `stage` and `source=client`.
+Details stay local. Set `await Aptabase.instance.setConsent(true)` after the user
+opts in. Only future events enter the existing offline queue and retry policy.
+The default repeat window is 30 minutes per threat, severity and reason.
+`security_engine_health` records state transitions separately from findings.
 
-The engine runs on Android, iOS, macOS, Linux and Windows. On web and
-OpenHarmony `start` is a no-op that logs once. `Aptabase.instance.rasp.stop()`
+Check the [native build matrix](https://github.com/ClosedHarmony/tsinbei_rasp) before packaging.
+Web remains unsupported. `Aptabase.rasp.stop()`
 stops forwarding; pass `stopEngine: true` to stop detection too.
 `attachListener` keeps the freeRASP-style callback API on the same engine.
+
+### 中文接入说明
+
+使用 `Aptabase.init` 初始化，建议显式设置 `initialConsent: false`。用 `Aptabase.rasp.start(config)` 启动本地检测，`health` 查询当前状态，`healthChanges` 订阅变化。用户同意后调用 `Aptabase.instance.setConsent(true)`，仅转发后续事件。原始详情和证书链不进入分析队列。`await Aptabase.rasp.stop(stopEngine: true)` 同时停止转发和检测。服务端授权须独立验证设备证据。
 
 ## Preparing for Submission to Apple App Store
 
